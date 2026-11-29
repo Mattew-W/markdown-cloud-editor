@@ -1,43 +1,48 @@
-# Markdown Cloud Editor
+# 墨页 · Markdown 云编辑器
 
-这是一个基于 Rust、PostgreSQL 和原生网页前端的云同步 Markdown 编辑器课程项目。
+一款可以在浏览器里写 Markdown 的个人文档编辑器。左侧写正文，右侧实时看排版。改动会自动保存到 PostgreSQL，换一个浏览器登录同一账号，也能接着写。
 
-## W6 本机运行
+[查看可运行的最终版](https://github.com/Mattew-W/markdown-cloud-editor/tree/w6-final-project)
 
-在仓库根目录的 PowerShell 7 运行以下命令。启动脚本构建 Rust 后端并同时提供网页与同源 API，默认读取根目录的 `.env`。
+![墨页桌面界面。文档列表在左侧，正文和实时预览并排显示。](docs/moye-editor.png)
+
+## 可以做什么
+
+- **编辑和预览**。实时渲染 Markdown，支持常用的标题、列表、引用、代码块和表格。窄屏下编辑器与预览纵向排列。
+- **自动保存与草稿恢复**。编辑时可查看同步状态。网络中断时，浏览器保留本地草稿，恢复连接后继续同步。也可用 `Ctrl+S` 或 `⌘S` 手动保存。
+- **处理版本冲突**。同一篇文档在多个会话里被改动时，会提示版本冲突，可选择重新加载云端版本，或提交本地内容。
+- **管理个人文档**。注册后可新建、修改和删除自己的文档，也可用当前标题将正文下载为 `.md` 文件。
+
+## 本地运行
+
+需要 Rust **1.99+**、PostgreSQL **17** 和 Node.js **22+**。以下命令在 Windows PowerShell 7 中运行。
+
+```powershell
+git clone --branch w6-final-project https://github.com/Mattew-W/markdown-cloud-editor.git
+cd markdown-cloud-editor
+Copy-Item .env.example .env
+```
+
+按[本地数据库配置](docs/LOCAL_POSTGRES.md)创建数据库、应用迁移，并在 `.env` 中设置 `DATABASE_URL` 和至少 32 字节的随机 `JWT_SECRET`。
 
 ```powershell
 .\scripts\start.ps1
 ```
 
-打开 [本机编辑器](http://127.0.0.1:8081/)，注册或登录即可编辑。健康检查地址为 [同源健康检查](http://127.0.0.1:8081/health)。在运行命令的终端按 Ctrl+C 可关闭服务。如果端口已占用，可执行 `.\scripts\start.ps1 -ApiPort 18080 -WebPort 18081`，然后打开网页端口。
+打开[本地编辑器](http://127.0.0.1:8081/)，注册账号即可开始。网页默认使用 **8081**，API 使用 **8080**，可通过 [/health](http://127.0.0.1:8081/health) 检查服务。按 `Ctrl+C` 停止。
 
-源码基线为 `3373a9e8afbda36daa13cb220655b51cb35f28d9`，包含 W6 核验过的 JSON 大小上限与非法文档 UUID 两项路由修订。实际复跑结果见 [最终版审计](docs/FINAL_AUDIT.md)。
+## 技术与测试
 
-## 本地开发
-
-1. 准备 Rust stable、PostgreSQL 17，以及前端 `package.json` 要求的 Node.js。
-2. 将 `.env.example` 复制为 `.env`，配置测试用数据库连接，并将 `JWT_SECRET` 换成至少 32 字节的随机值。
-3. 按 [PostgreSQL 开发说明](docs/LOCAL_POSTGRES.md) 创建数据库并应用迁移。
-4. 在仓库根目录执行 `cargo run --locked`。默认 API 地址为 `http://127.0.0.1:8080`，健康检查为 `/health`。
-5. 在同一浏览器 origin 下提供 `frontend/` 的静态页面并将 `/api/` 转发到 Actix。静态页面和 API 的连接方式见 [部署架构](docs/ARCHITECTURE.md#10-部署架构)。
+后端使用 **Rust、Actix Web 和 SQLx**，以 JWT 验证身份，并用文档版本号检查并发修改。前端使用 **HTML、CSS 和 JavaScript**，通过 **Marked** 渲染 Markdown，再由 **DOMPurify** 净化预览。
 
 ```text
-cargo fmt --check
-cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --all-targets
-cargo doc --locked --no-deps
+npm ci --prefix frontend
+npm test --prefix frontend
 ```
 
-真实数据库集成测试需要独立测试库。设置 `TEST_DATABASE_URL` 后执行 `cargo test --locked --all-targets -- --ignored`。前端依次执行 `npm ci --prefix frontend` 和 `npm test --prefix frontend`。运行中的 API 可用 `node frontend/m1_06_e2e.mjs http://127.0.0.1:8080` 验证独立 HTTP 与同步链路。
+真实数据库测试使用独立的 `TEST_DATABASE_URL`。最终版用 Edge 和 PostgreSQL 验证过自动保存、双会话冲突处理、断网恢复及账号隔离。
 
-## 目录入口
+[系统架构](docs/ARCHITECTURE.md) · [API 文档](docs/API.md) · [数据库设计](docs/DATABASE.md) · [最终版验收记录](https://github.com/Mattew-W/markdown-cloud-editor/blob/w6-final-project/docs/FINAL_AUDIT.md)
 
-| 路径 | 内容 |
-|---|---|
-| `src/`、`tests/` | Rust 服务及 API、真实数据库集成测试 |
-| `frontend/` | 浏览器端模块、静态页面与前端测试，内容随阶段版本变化 |
-| `migrations/` | PostgreSQL 迁移、约束核验和阶段回归脚本 |
-| `docs/` | [项目规范](docs/PROJECT_SPEC.md)、[API](docs/API.md)、[数据库](docs/DATABASE.md)、[接口](docs/INTERFACES.md)和[同步契约](docs/SYNC.md) |
-| `docs/W6/` | 六名成员的最终交付材料、验收矩阵及历史审核记录 |
-| `docs/TECHNICAL_REPORT.md`、`docs/PRESENTATION_SLIDES.md` | 技术报告与答辩讲稿 |
+本项目为 35-380 课程 Project 10（Web-based Markdown Editor with Cloud Sync）的实现。
