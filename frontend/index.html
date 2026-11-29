@@ -1,153 +1,91 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Web-based Markdown Editor with Cloud Sync</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2317365D'/%3E%3Ctext x='8' y='12' font-size='10' fill='white' text-anchor='middle' font-family='sans-serif'%3EM%3C/text%3E%3C/svg%3E">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>墨页 · Markdown 云编辑器</title>
+  <meta name="theme-color" content="#233e35">
   <link rel="stylesheet" href="css/style.css">
   <script src="vendor/marked/marked.min.js"></script>
   <script src="vendor/dompurify/purify.min.js"></script>
 </head>
 <body>
-  <!-- 顶部主导航 -->
-  <header class="app-header">
-    <div class="brand">
-      <span class="brand-title">Markdown 云同步编辑器</span>
-    </div>
-
-    <div class="doc-header-center">
-      <input
-        type="text"
-        id="docTitle"
-        class="doc-title-input"
-        placeholder="未命名文档"
-        maxlength="255"
-        autocomplete="off"
-        aria-label="文档标题"
-      >
-      <!-- 首屏不得声明"已同步"：此刻尚未取得任何服务端响应（SYNC §4.4 文案禁令）。
-           真实的同步状态由 app.js 的 updateSyncBadge() 在首个 onStateChange 后写入。 -->
-      <div id="syncBadge" class="sync-badge" aria-live="polite">未同步</div>
-    </div>
-
-    <div class="header-actions">
-      <button id="btnNewDoc" class="btn btn-primary" type="button">＋ 新建文档</button>
-      <button id="btnSaveNow" class="btn" type="button">保存</button>
-      <button id="btnDeleteDoc" class="btn btn-danger" type="button">删除</button>
-      <button id="btnDownloadMarkdown" class="btn" type="button">下载 Markdown</button>
-      <span id="userInfo" class="user-info">未登录</span>
-      <button id="btnAuthToggle" class="btn" type="button">登录</button>
-    </div>
+  <header class="masthead">
+    <div class="wordmark"><i class="mark" aria-hidden="true"></i>墨页</div>
+    <span class="app-kind">Markdown 云编辑器</span>
+    <div class="account"><span id="userInfo">未登录</span><button id="btnAuthToggle" class="button quiet" type="button">登录</button></div>
   </header>
-
-  <!--
-    存储失败横幅（SYNC.md §9.8）。
-    本地备份失败时**必须**告知用户并提供 Markdown 下载兜底 ——
-    内存内容是最后一道防线，绝不能让用户以为"内容安全了"而关掉浏览器。
-  -->
-  <div id="storageBanner" class="storage-banner hidden" role="alert" aria-live="assertive">
-    <span id="storageMessage">本地备份失败，内容仅存在于内存中。</span>
-    <button id="btnDownloadFromBanner" class="btn btn-sm" type="button">立即下载 Markdown</button>
-  </div>
-
-  <!-- 主体工作区 -->
-  <main class="app-main">
-    <!-- 左侧文档列表 -->
-    <aside class="doc-list" aria-label="文档列表">
-      <div class="doc-list-header">
-        <h2 class="doc-list-title">我的文档</h2>
-        <span id="docCount" class="doc-count">0 篇</span>
-      </div>
-      <ul id="docList" class="doc-list-items">
-        <li class="doc-item placeholder">正在加载文档列表…</li>
-      </ul>
+  <div class="workspace">
+    <aside class="library" aria-label="文档列表">
+      <div class="library-heading"><h2>我的文档</h2><span id="docCount">0 篇</span></div>
+      <button id="btnNewDoc" class="button new-doc" type="button"><b aria-hidden="true">＋</b> 新建文档</button>
+      <ul id="docList" class="document-list"></ul>
     </aside>
-
-    <!-- 编辑器分栏 -->
-    <section class="editor-pane">
-      <div class="pane-toolbar">
-        <span class="pane-title">Markdown 编辑</span>
-        <div class="pane-stats">
-          <span id="statChars">0 字符</span>
+    <main class="desk">
+      <div class="document-head">
+        <div class="document-name">
+          <input id="docTitle" class="doc-title" type="text" maxlength="255" autocomplete="off" aria-label="文档标题" placeholder="未打开文档" readonly>
+          <div id="syncBadge" class="sync-badge" aria-live="polite">未打开文档</div>
+        </div>
+        <div class="actions" aria-label="文档操作">
+          <button id="btnSaveNow" class="button primary" type="button" title="保存（Ctrl+S / ⌘S）" disabled>保存</button>
+          <button id="btnDownloadMarkdown" class="button" type="button" disabled>下载 Markdown</button>
+          <button id="btnDeleteDoc" class="button danger" type="button" disabled>删除</button>
         </div>
       </div>
-      <textarea
-        id="docContent"
-        class="doc-content"
-        placeholder="在此输入 Markdown 正文……"
-        spellcheck="false"
-        aria-label="Markdown 正文输入区"
-      ></textarea>
-    </section>
-
-    <!-- 实时安全预览分栏 -->
-    <section class="preview-pane">
-      <div class="pane-toolbar">
-        <span class="pane-title">实时安全预览</span>
-        <span class="preview-badge">DOMPurify 净化已启用</span>
+      <div id="storageBanner" class="notice warning hidden" role="alert">
+        <span id="storageMessage">本地备份失败，请下载正文。</span>
+        <button id="btnDownloadFromBanner" class="button" type="button">立即下载 Markdown</button>
       </div>
-      <div id="preview" class="preview-content"></div>
-    </section>
-  </main>
-
-  <!-- 底部状态栏 -->
-  <footer class="status-bar">
-    <span id="statusText" class="status-text" aria-live="polite">系统就绪</span>
-    <span id="docInfo" class="doc-info">版本: -</span>
-  </footer>
-
-  <!-- 认证弹窗 (登录 / 注册) -->
-  <div id="authModal" class="modal-backdrop hidden">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 id="authModalTitle">用户登录</h3>
-        <button id="btnAuthClose" class="modal-close" type="button">×</button>
+      <div id="draftBanner" class="notice hidden">
+        <span>有一份未提交的本地草稿 · <span id="draftTimestamp"></span></span>
+        <div class="actions">
+          <button id="btnRestoreDraft" class="button primary" type="button">恢复草稿</button>
+          <button id="btnDiscardDraft" class="button" type="button">丢弃草稿</button>
+        </div>
       </div>
-      <form id="authForm" class="modal-body">
-        <div class="form-group">
+      <div class="pages">
+        <section class="pane writing" aria-labelledby="writeHeading">
+          <div class="pane-head"><h2 id="writeHeading"><i class="code-icon" aria-hidden="true">&lt;/&gt;</i> Markdown 正文</h2><span id="statChars">0 字符</span></div>
+          <textarea id="docContent" aria-label="Markdown 正文输入区" placeholder="新建或选择一篇文档，开始写作。" spellcheck="false" readonly></textarea>
+        </section>
+        <section class="pane proof" aria-labelledby="previewHeading">
+          <div class="pane-head"><h2 id="previewHeading"><i class="page-icon" aria-hidden="true"></i>排版预览</h2><span>实时</span></div>
+          <div id="preview" class="preview-content"></div>
+        </section>
+      </div>
+      <footer class="status-bar"><span id="statusText" aria-live="polite">新建或选择一篇文档以开始。</span><span id="docInfo">版本: -</span></footer>
+    </main>
+  </div>
+  <div id="authModal" class="backdrop hidden">
+    <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+      <div class="cover" aria-hidden="true">
+        <div class="cover-brand"><i class="mark"></i>墨页</div>
+        <div class="folio"><div class="sheet rear"></div><div class="sheet front"><i></i><b></b><span></span></div><div class="bookmark"></div></div>
+      </div>
+      <div class="auth-panel">
+        <button id="btnAuthClose" type="button" class="close" aria-label="关闭登录窗口">×</button>
+        <h2 id="authModalTitle">登录墨页</h2>
+        <form id="authForm">
           <label for="authUsername">用户名</label>
-          <input type="text" id="authUsername" required autocomplete="username" placeholder="3-32 字符，字母/数字/下划线">
-        </div>
-        <div class="form-group">
+          <input id="authUsername" type="text" required autocomplete="username" placeholder="输入用户名">
           <label for="authPassword">密码</label>
-          <input type="password" id="authPassword" required autocomplete="current-password" placeholder="12-128 字节安全密码">
-        </div>
-        <div id="authError" class="form-error hidden"></div>
-        <div class="form-actions">
-          <button type="submit" id="btnAuthSubmit" class="btn btn-primary">登 录</button>
-          <button type="button" id="btnAuthSwitch" class="btn btn-link">没有账号？去注册</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- 版本冲突解决弹窗 (docs/SYNC.md §3) -->
-  <div id="conflictModal" class="modal-backdrop hidden">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h3 style="color:var(--danger, #c53030);">⚠️ 检测到云端版本冲突</h3>
+          <input id="authPassword" type="password" required autocomplete="current-password" placeholder="输入密码">
+          <div id="authError" class="form-error hidden" role="alert"></div>
+          <button id="btnAuthSubmit" type="submit" class="button primary wide">登录</button>
+          <button id="btnAuthSwitch" type="button" class="switch-auth">没有账号？去注册</button>
+        </form>
       </div>
-      <div class="modal-body">
-        <p>其他设备或会话已向云端提交了更新（云端版本: <strong id="serverVersionText"></strong>，本地基准: <strong id="localVersionText"></strong>）。</p>
-        <p>为避免覆盖他人工作，请选择解决方案：</p>
-        <div class="conflict-actions">
-          <button id="btnConflictReload" class="btn btn-primary" type="button">重新载入云端最新版本 (推荐)</button>
-          <button id="btnConflictOverwrite" class="btn btn-danger" type="button">强制以本地内容覆盖云端</button>
-        </div>
-      </div>
-    </div>
+    </section>
   </div>
-
-  <!-- 草稿恢复确认条 (docs/SYNC.md §4) -->
-  <div id="draftBanner" class="draft-banner hidden">
-    <span>⚠️ 检测到当前文档存在未提交的本地离线草稿（记录于 <span id="draftTimestamp"></span>）</span>
-    <div class="draft-banner-actions">
-      <button id="btnRestoreDraft" class="btn btn-sm btn-primary" type="button">恢复草稿</button>
-      <button id="btnDiscardDraft" class="btn btn-sm" type="button">丢弃草稿</button>
-    </div>
+  <div id="conflictModal" class="backdrop hidden">
+    <section class="conflict-card" role="dialog" aria-modal="true" aria-labelledby="conflictTitle">
+      <h2 id="conflictTitle">检测到版本冲突</h2>
+      <p>云端已有其他修改。云端版本 <strong id="serverVersionText"></strong>，当前本地基准 <strong id="localVersionText"></strong>。</p>
+      <button id="btnConflictReload" class="button primary" type="button">重新载入云端版本</button>
+      <button id="btnConflictOverwrite" class="button danger" type="button">以本地内容覆盖云端</button>
+    </section>
   </div>
-
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -151,3 +151,44 @@ test('净化库缺失时预览只显示文本', async () => {
   document.getElementById('btnAuthToggle').click();
   dom.window.close();
 });
+
+test('删除最后一篇文档后，编辑器只读，直到新文档创建成功', async () => {
+  let deleted = false;
+  const dom = await setup('empty-editor', async (url, init) => {
+    if (init.method === 'DELETE') {
+      deleted = true;
+      return response(null, 204);
+    }
+    if (init.method === 'POST') {
+      return response({ ...doc, id: 'new', title: '未命名文档', content: '', version: 1 }, 201);
+    }
+    return deleted ? response({ documents: [], total: 0 }) : baseResponse(url);
+  });
+  const input = document.getElementById('docContent');
+  assert.equal(input.readOnly, false);
+  document.getElementById('btnDeleteDoc').click();
+  await tick();
+  assert.equal(input.value, '');
+  assert.equal(input.readOnly, true);
+  assert.equal(document.getElementById('docTitle').readOnly, true);
+  assert.equal(document.getElementById('btnSaveNow').disabled, true);
+  assert.equal(document.getElementById('syncBadge').textContent, '未打开文档');
+  document.getElementById('btnNewDoc').click();
+  await tick();
+  assert.equal(input.readOnly, false);
+  assert.equal(document.getElementById('btnSaveNow').disabled, false);
+  dom.window.close();
+});
+
+test('启动时文档列表返回 401，清除过期凭据并保留本地草稿', async () => {
+  let respondToList;
+  const dom = await setup('expired-session', () => new Promise((resolve) => { respondToList = resolve; }));
+  seed();
+  respondToList(response({ error: { code: 'UNAUTHORIZED', message: '登录已过期' } }, 401));
+  await tick();
+  assert.equal(sessionStorage.getItem('mce_token'), null);
+  assert.equal(document.getElementById('authModal').classList.contains('hidden'), false);
+  assert.match(document.getElementById('authError').textContent, /登录已过期/);
+  assert.equal(listDrafts({ userId: 'user', docId: 'doc' }, localStorage)[0].content, '未同步');
+  dom.window.close();
+});
