@@ -2,13 +2,17 @@
 
 这是一个基于 Rust、PostgreSQL 和原生网页前端的云同步 Markdown 编辑器课程项目。
 
-## 阶段进度
+## W6 本机运行
 
-| 版本 | 当前范围 |
-|---|---|
-| W3 基线 | Actix Web API、注册和登录、文档 CRUD、版本冲突检查、PostgreSQL 迁移，以及前端 API 与草稿测试 |
-| W4 集成候选 | 自动保存、会话隔离、数据库回归与界面反馈的阶段快照，见 [草稿 PR #13](https://github.com/Mattew-W/markdown-cloud-editor/pull/13) |
-| W5 联调 | 编辑、预览、自动保存与草稿恢复进入统一集成版本，增加真实库回归和浏览器冒烟，见 [PR #14](https://github.com/Mattew-W/markdown-cloud-editor/pull/14) |
+在仓库根目录的 PowerShell 7 运行以下命令。启动脚本构建 Rust 后端并同时提供网页与同源 API，默认读取根目录的 `.env`。
+
+```powershell
+.\scripts\start.ps1
+```
+
+打开 [本机编辑器](http://127.0.0.1:8081/)，注册或登录即可编辑。健康检查地址为 [同源健康检查](http://127.0.0.1:8081/health)。在运行命令的终端按 Ctrl+C 可关闭服务。如果端口已占用，可执行 `.\scripts\start.ps1 -ApiPort 18080 -WebPort 18081`，然后打开网页端口。
+
+源码基线为 `3373a9e8afbda36daa13cb220655b51cb35f28d9`，包含 W6 核验过的 JSON 大小上限与非法文档 UUID 两项路由修订。实际复跑结果见 [最终版审计](docs/FINAL_AUDIT.md)。
 
 ## 本地开发
 
@@ -35,7 +39,5 @@ cargo doc --locked --no-deps
 | `frontend/` | 浏览器端模块、静态页面与前端测试，内容随阶段版本变化 |
 | `migrations/` | PostgreSQL 迁移、约束核验和阶段回归脚本 |
 | `docs/` | [项目规范](docs/PROJECT_SPEC.md)、[API](docs/API.md)、[数据库](docs/DATABASE.md)、[接口](docs/INTERFACES.md)和[同步契约](docs/SYNC.md) |
-| `GPT_WORKSPACE/deliverables/` | 本地任务包、每周收件和审核索引；公开仓库保留部分阶段记录 |
-| `GPT_WORKSPACE/prompt-guides/` | 本地成员个性化提示词与历次复盘 |
-
-从最新 `main` 创建工作分支，通过 Pull Request 提交。详见 [协作说明](CONTRIBUTING.md)。
+| `docs/W6/` | 六名成员的最终交付材料、验收矩阵及历史审核记录 |
+| `docs/TECHNICAL_REPORT.md`、`docs/PRESENTATION_SLIDES.md` | 技术报告与答辩讲稿 |
