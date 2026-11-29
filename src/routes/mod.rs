@@ -22,6 +22,11 @@ pub const API_PREFIX: &str = "/api/v1";
 pub fn configure(cfg: &mut web::ServiceConfig) {
     cfg.route("/health", web::get().to(health::health)).service(
         web::scope(API_PREFIX)
+            .app_data(web::QueryConfig::default().error_handler(|err, _req| {
+                let e = crate::error::AppError::bad_request(format!("查询参数不合法：{err}"));
+                let response = e.error_response();
+                actix_web::error::InternalError::from_response(e, response).into()
+            }))
             .app_data(
                 web::JsonConfig::default()
                     // 规范：JSON 请求体上限 2 MiB

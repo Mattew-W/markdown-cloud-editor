@@ -1,7 +1,7 @@
 //! 健康检查路由。
 //!
 //! 规范要求「服务在数据库未就绪时不能谎报健康」。因此本路由**实际执行**
-//! `SELECT 1` 探测数据库，而不是只看进程是否存活：
+//! 验证数据库连接以及业务表必需列可访问，而不是只看进程是否存活：
 //!
 //! - 探测成功 → `200`，`{"status":"ok","database":"up"}`
 //! - 探测失败 → `503`，`{"status":"degraded","database":"down"}`
@@ -10,7 +10,7 @@
 
 use actix_web::{HttpResponse, web};
 
-use crate::state::AppState;
+use crate::state::{AppState, check_database_ready};
 
 /// 探测结果响应体。
 #[derive(Debug, serde::Serialize)]
@@ -23,11 +23,8 @@ struct HealthBody {
 ///
 /// 数据库不可用时返回 `503`，绝不在数据库未就绪时报 `200`。
 pub async fn health(state: web::Data<AppState>) -> HttpResponse {
-    match sqlx::query_scalar::<_, i32>("SELECT 1")
-        .fetch_one(&state.db)
-        .await
-    {
-        Ok(_) => HttpResponse::Ok().json(HealthBody {
+    match check_database_ready(&state.db).await {
+        Ok(()) => HttpResponse::Ok().json(HealthBody {
             status: "ok",
             database: "up",
         }),

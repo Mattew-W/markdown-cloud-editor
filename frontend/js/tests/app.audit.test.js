@@ -52,6 +52,34 @@ test('旧草稿恢复后先进入冲突，明确确认前不提交', async () =>
   await tick();
   assert.equal(puts, 0);
   assert.equal(document.getElementById('conflictModal').classList.contains('hidden'), false);
+  assert.equal(document.getElementById('localVersionText').textContent, 'v1');
+  assert.equal(document.getElementById('serverVersionText').textContent, 'v3');
+  assert.equal(document.getElementById('statChars').textContent, '3 字符');
+  document.getElementById('btnConflictReload').click();
+  await tick(); await tick();
+  assert.equal(document.getElementById('statChars').textContent, `${doc.content.length} 字符`);
+  document.getElementById('btnAuthToggle').click();
+  dom.window.close();
+});
+
+test('选择覆盖后清除已处理的冲突，重复触发不会再次覆盖', async () => {
+  let puts = 0;
+  const dom = await setup('overwrite-once', async (url, init) => {
+    if (init.method === 'PUT') {
+      puts++;
+      return response({ ...doc, version: 4, title: '旧草稿', content: '未同步' });
+    }
+    return baseResponse(url);
+  });
+  seed();
+  document.querySelector('.doc-item').click();
+  await tick(); await tick();
+  document.getElementById('btnRestoreDraft').click();
+  document.getElementById('btnConflictOverwrite').click();
+  await tick(); await tick();
+  document.getElementById('btnConflictOverwrite').click();
+  await tick();
+  assert.equal(puts, 1);
   document.getElementById('btnAuthToggle').click();
   dom.window.close();
 });
@@ -172,6 +200,9 @@ test('删除最后一篇文档后，编辑器只读，直到新文档创建成�
   assert.equal(input.readOnly, true);
   assert.equal(document.getElementById('docTitle').readOnly, true);
   assert.equal(document.getElementById('btnSaveNow').disabled, true);
+  assert.equal(document.getElementById('syncBadge').textContent, '未打开文档');
+  document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }));
+  await tick();
   assert.equal(document.getElementById('syncBadge').textContent, '未打开文档');
   document.getElementById('btnNewDoc').click();
   await tick();

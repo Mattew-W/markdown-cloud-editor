@@ -18,6 +18,19 @@ const ROOT = path.resolve(process.argv[2] ?? fileURLToPath(new URL('../frontend/
 const UPSTREAM = process.argv[3] ?? 'http://127.0.0.1:8080';
 const PORT = Number(process.argv[4] ?? 8081);
 
+// 只公开页面运行所需资源，测试、包清单及其他开发文件不对外提供。
+const PUBLIC_FILES = new Set([
+  '/index.html',
+  '/css/style.css',
+  '/js/api.js',
+  '/js/app.js',
+  '/js/drafts.js',
+  '/js/editor.js',
+  '/js/sync.js',
+  '/vendor/dompurify/purify.min.js',
+  '/vendor/marked/marked.min.js',
+]);
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -86,8 +99,13 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // 静态：防目录穿越
-  const filePath = path.join(ROOT, pathname === '/' ? 'index.html' : pathname);
+  // 静态：仅提供允许的文件，并防止目录穿越。
+  const assetPath = pathname === '/' ? '/index.html' : pathname;
+  if (!PUBLIC_FILES.has(assetPath)) {
+    res.writeHead(404).end('not found');
+    return;
+  }
+  const filePath = path.join(ROOT, assetPath);
   const relative = path.relative(ROOT, filePath);
   if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) {
     res.writeHead(403).end('forbidden');
@@ -97,5 +115,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, '127.0.0.1', () => {
-  console.log(`serving ${ROOT} on http://127.0.0.1:${PORT} (proxy -> ${UPSTREAM})`);
+  console.log(`serving ${ROOT} on http://127.0.0.1:${server.address().port} (proxy -> ${UPSTREAM})`);
 });

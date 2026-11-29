@@ -224,7 +224,7 @@ const html = DOMPurify.sanitize(marked.parse(text));
 ```
 1. 中间件            生成 request_id
 2. 路由层            health::health
-3. 仓储层            执行 SELECT 1（真实探测，不看进程存活）
+3. 数据库探针        检查业务表必需列可读取（不修改数据库）
 4. 数据库            成功 → 200 {"status":"ok","database":"up"}
                       失败 → 503 {"status":"degraded","database":"down"}
 5. 日志              失败时 tracing::error!，**不返回连接串或数据库错误原文**
@@ -257,9 +257,8 @@ const html = DOMPurify.sanitize(marked.parse(text));
 | --- | --- | --- |
 | 0 | 初始化 `tracing`（`RUST_LOG` 未设置时默认 `info`） | — |
 | 1 | `Config::from_env()` —— 读 `.env`（缺失不算错）并校验 | **`eprintln!` + 退出码 78** |
-| 2 | `PgPoolOptions::connect()` + 立即 `SELECT 1` 探测 | **`eprintln!` + 退出码 78** |
+| 2 | `PgPoolOptions::connect()` 并验证手动迁移后的业务表可读取 | **`eprintln!` + 退出码 78** |
 | 3 | `AppState::new(pool)` → 挂 `RequestIdLayer` → `routes::configure` | `bind()` 失败返回 `io::Error` |
-| 4 | （阶段 2 起）执行数据库迁移 | **退出码 78** |
 
 ### 5.1 配置闸门的三道校验
 
@@ -323,7 +322,7 @@ markdown-cloud-editor/
 │   │   └── extractor.rs             # FromRequest -> owner_id
 │   ├── routes/                      # [health 已实现]
 │   │   ├── mod.rs                   # API_PREFIX + JsonConfig
-│   │   ├── health.rs                # 真实 SELECT 1 探测
+│   │   ├── health.rs                # 真实业务表就绪探测
 │   │   ├── auth.rs                  # [阶段 3]
 │   │   └── documents.rs             # [阶段 4]
 │   ├── dto/                         # [阶段 3/4] 请求与响应 DTO

@@ -3,8 +3,8 @@
 //! 启动顺序（任一步失败即退出，不降级运行）：
 //!
 //! 1. 读取并校验配置 —— 缺少密钥或密钥是占位值时**拒绝启动**
-//! 2. 建立数据库连接池并验证连通性
-//! 3. 启动 HTTP 服务（阶段 2 起在此执行数据库迁移）
+//! 2. 建立数据库连接池并验证业务表就绪（迁移须事先手动执行）
+//! 3. 启动 HTTP 服务
 //!
 //! 对应项目规范 §09「启动时拒绝缺失密钥或明显占位值」。
 
@@ -12,8 +12,11 @@ use std::io;
 
 use actix_web::{App, HttpServer, web};
 use markdown_cloud_editor::{
-    Config, configure_app, middleware::RequestIdLayer, routes::auth::AuthConfig,
-    routes::auth::blocking::MAX_THREADS as BLOCKING_MAX_THREADS, state::AppState,
+    Config, configure_app,
+    middleware::RequestIdLayer,
+    routes::auth::AuthConfig,
+    routes::auth::blocking::MAX_THREADS as BLOCKING_MAX_THREADS,
+    state::{AppState, check_database_ready},
 };
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
@@ -45,7 +48,7 @@ async fn main() -> io::Result<()> {
     let pool = match connect_pool(&config).await {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("无法连接数据库：{e}");
+            eprintln!("数据库未就绪（请检查连接、权限和迁移）：{e}");
             std::process::exit(EXIT_CONFIG_ERROR);
         }
     };
@@ -92,11 +95,11 @@ fn init_tracing() {
         .init();
 }
 
-/// 建立连接池并验证连通性。
+/// 建立连接池并验证业务表是否可用。
 ///
 /// # Errors
 ///
-/// 连接失败或连通性探测失败时返回底层 [`sqlx::Error`]。
+/// 连接或业务表就绪探测失败时返回底层 [`sqlx::Error`]。
 async fn connect_pool(config: &Config) -> Result<sqlx::PgPool, sqlx::Error> {
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -104,10 +107,8 @@ async fn connect_pool(config: &Config) -> Result<sqlx::PgPool, sqlx::Error> {
         .connect(&config.database_url)
         .await?;
 
-    // 立刻探测一次，避免"进程起来了但连不上库"的假就绪状态。
-    sqlx::query_scalar::<_, i32>("SELECT 1")
-        .fetch_one(&pool)
-        .await?;
+    // 不自动修改数据库：缺少手动迁移或表权限时拒绝启动。
+    check_database_ready(&pool).await?;
 
     Ok(pool)
 }

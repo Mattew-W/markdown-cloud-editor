@@ -502,6 +502,7 @@ export class SyncEngine {
    * @returns {Promise<void>}
    */
   async flushSave() {
+    if (this.docId === null) return;
     // 阻塞态：冲突未决 / 认证失效 / 输入非法时不得写（§5、§11.3）。
     // 重试等待必须完成计时或核对流程，保存按钮也不能绕过这条路径。
     if (this.isBlocked() || this.state === SyncState.RETRY_WAIT) return;
@@ -725,6 +726,7 @@ export class SyncEngine {
     });
     this.callbacks.onConflict({
       serverVersion,
+      clientVersion: snapshot.expected_version,
       localTitle: snapshot.title,
       localContent: snapshot.content,
     });
