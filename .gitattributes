@@ -1,0 +1,5 @@
+# Bundled copies of upstream frontend dependencies.
+frontend/vendor/** linguist-vendored=true
+
+# Historical submissions and snapshots, separate from the runnable project.
+GPT_WORKSPACE/** linguist-documentation=true

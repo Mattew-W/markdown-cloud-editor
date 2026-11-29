@@ -197,8 +197,7 @@
 
 | 接口 | 策略 | 超限响应 |
 |---|---|---|
-| `POST /auth/register` | 每 IP 每 `60` 秒 `5` 次 | `429` + `Retry-After`（剩余秒数，`1`–`60`） |
-| `POST /auth/login` | 每 IP 每 `60` 秒 `5` 次 | `429` + `Retry-After`（剩余秒数，`1`–`60`） |
+| `POST /auth/register` 和 `POST /auth/login` | 两个接口共用每个 IP 每 `60` 秒 `5` 次的额度 | `429` + `Retry-After`（剩余秒数，`1`–`60`） |
 
 > `Retry-After` 客户端**必须**遵循（规范 §08）。
 
@@ -227,4 +226,4 @@
 | `POST /auth/register` | ✅ 已实现（Argon2id 经 `web::block` 卸载） |
 | `POST /auth/login` | ✅ 已实现（虚拟哈希对齐时序） |
 | `/documents` 全部 | ⬜ 阶段 4，依赖 M4 的 document service |
-| 限流 | ⬜ 已定参数，待实现 |
+| 限流 | 已实现，按客户端 IP 对注册和登录共同计数 |

@@ -106,9 +106,7 @@ const syncEngine = new SyncEngine({
     if (!syncEngine.isBlocked()) {
       el.statusText.textContent = `错误: ${err.message || '操作失败'}`;
     }
-    if (err instanceof AuthError) {
-      showAuthModal(false);
-    }
+    handleExpiredSession(err);
   },
   onSaveSuccess: (resp) => {
     el.statusText.textContent = `云端保存成功 (v${resp.version})`;
@@ -147,13 +145,12 @@ const syncEngine = new SyncEngine({
  * 存储失败时内存内容是最后一道防线，必须提供一条把它取出来的路。
  */
 function downloadMarkdown() {
-  const title = state.currentDoc?.title || editor.getValue()?.title || '未命名文档';
-  const content = editor.getValue()?.content ?? '';
+  const { title, content } = editor.getValue();
   const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${title.replace(/[\\/:*?"<>|]/g, '_')}.md`;
+  a.download = `${(title.trim() || '未命名文档').replace(/[\\/:*?"<>|]/g, '_')}.md`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -161,8 +158,28 @@ function downloadMarkdown() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function updateDocumentControls() {
+  const editable = Boolean(state.currentDoc && state.token);
+  el.titleInput.readOnly = !editable;
+  el.contentInput.readOnly = !editable;
+  el.btnSaveNow.disabled = !editable;
+  el.btnDeleteDoc.disabled = !editable;
+  el.btnDownloadMarkdown.disabled = !state.currentDoc;
+  el.contentInput.placeholder = state.currentDoc ? '在这里写下 Markdown…' : '新建或选择一篇文档，开始写作。';
+  if (!state.currentDoc) {
+    el.titleInput.placeholder = '未打开文档';
+    el.syncBadge.className = 'sync-badge';
+    el.syncBadge.textContent = '未打开文档';
+    el.statChars.textContent = '0 字符';
+    el.docInfo.textContent = '版本: -';
+  } else {
+    el.titleInput.placeholder = '未命名文档';
+  }
+}
+
 // 监听编辑器输入，通知同步引擎
 editor.onInput(({ title, content }) => {
+  if (el.contentInput.readOnly) return;
   el.statChars.textContent = `${content.length} 字符`;
   syncEngine.onInput(title, content);
 });
@@ -235,19 +252,22 @@ async function loadDocumentList(page = state.documentPage) {
     if (state.sessionGeneration !== generation || state.documentListRequest !== request) return;
     const lastPage = Math.max(0, Math.ceil(data.total / DOCUMENT_PAGE_SIZE) - 1);
     if (page > lastPage) {
-      await loadDocumentList(lastPage);
-      return;
+      return await loadDocumentList(lastPage);
     }
     state.documentPage = page;
     state.documents = data.documents || [];
     state.documentTotal = data.total ?? state.documents.length;
     renderDocumentList();
+    return true;
   } catch (err) {
-    console.error('加载文档列表失败:', err);
+    if (state.sessionGeneration !== generation || state.documentListRequest !== request) return false;
+    if (!handleExpiredSession(err)) el.statusText.textContent = `加载文档列表失败：${err.message}`;
+    return false;
   }
 }
 
 function renderDocumentList() {
+  const focusedDocId = document.activeElement?.closest('.doc-select')?.dataset.docId;
   el.docList.innerHTML = '';
   el.docCount.textContent = `${state.documentTotal} 篇`;
   if (state.documents.length === 0) {
@@ -270,10 +290,16 @@ function renderDocumentList() {
     metaSpan.className = 'doc-item-meta';
     metaSpan.textContent = `v${doc.version} · ${new Date(doc.updated_at).toLocaleTimeString()}`;
 
-    li.appendChild(titleSpan);
-    li.appendChild(metaSpan);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'doc-select';
+    button.dataset.docId = doc.id;
+    if (state.currentDoc?.id === doc.id) button.setAttribute('aria-current', 'page');
+    button.append(titleSpan, metaSpan);
+    li.appendChild(button);
     li.addEventListener('click', () => openDocument(doc.id));
     el.docList.appendChild(li);
+    if (doc.id === focusedDocId) button.focus({ preventScroll: true });
   });
 
   if (state.documentTotal > DOCUMENT_PAGE_SIZE) {
@@ -319,6 +345,7 @@ async function openDocument(docId) {
     if (state.sessionGeneration !== generation || state.documentRequest !== request) return;
     if (!syncEngine.initSession(state.user.id, token, doc)) return;
     state.currentDoc = doc;
+    updateDocumentControls();
     state.pendingConflict = null;
     el.conflictModal.classList.add('hidden');
     el.storageBanner.classList.add('hidden');
@@ -332,6 +359,7 @@ async function openDocument(docId) {
     renderDocumentList();
   } catch (err) {
     if (state.sessionGeneration !== generation || state.documentRequest !== request) return;
+    if (handleExpiredSession(err)) return;
     el.statusText.textContent = `打开文档失败: ${err.message}`;
   }
 }
@@ -397,6 +425,7 @@ async function createNewDocument() {
       return;
     }
     state.currentDoc = doc;
+    updateDocumentControls();
     state.pendingConflict = null;
     state.pendingDraft = null;
     el.conflictModal.classList.add('hidden');
@@ -408,6 +437,7 @@ async function createNewDocument() {
     await loadDocumentList();
   } catch (err) {
     if (state.sessionGeneration !== generation || state.documentRequest !== request) return;
+    if (handleExpiredSession(err)) return;
     el.statusText.textContent = `新建文档失败: ${err.message}`;
   }
 }
@@ -436,12 +466,19 @@ async function deleteCurrentDocument() {
     syncEngine.destroy();
 
     state.currentDoc = null;
+    state.pendingDraft = null;
+    state.pendingConflict = null;
+    el.draftBanner.classList.add('hidden');
+    el.storageBanner.classList.add('hidden');
+    el.conflictModal.classList.add('hidden');
+    updateDocumentControls();
     editor.setValues({ title: '', content: '' });
-    el.docInfo.textContent = '版本: -';
-    el.statusText.textContent = '文档已删除';
+    el.statusText.textContent = '文档已删除。新建或选择一篇文档以继续。';
+    el.btnNewDoc.focus({ preventScroll: true });
     await loadDocumentList();
   } catch (err) {
     if (state.sessionGeneration !== generation || state.currentDoc !== doc) return;
+    if (handleExpiredSession(err)) return;
     if (err instanceof VersionConflictError) {
       alert(`删除失败：云端已被他人更新至版本 v${err.serverVersion}，请刷新后再试。`);
     } else {
@@ -476,6 +513,7 @@ el.btnConflictReload.addEventListener('click', async () => {
       el.statusText.textContent = '已采用云端版本';
     } catch (err) {
       if (state.sessionGeneration !== generation || state.currentDoc !== currentDoc) return;
+      if (handleExpiredSession(err)) return;
       el.statusText.textContent = `载入云端版本失败: ${err.message}`;
     }
   }
@@ -529,60 +567,90 @@ el.btnDiscardDraft.addEventListener('click', () => {
 // 6. 认证流程
 function showAuthModal(isRegister = false) {
   state.isRegisterMode = isRegister;
-  el.authModalTitle.textContent = isRegister ? '注册新账号' : '用户登录';
-  el.btnAuthSubmit.textContent = isRegister ? '注 册' : '登 录';
+  el.authModalTitle.textContent = isRegister ? '创建账号' : '登录墨页';
+  el.btnAuthSubmit.textContent = isRegister ? '创建账号' : '登录';
+  el.authPassword.autocomplete = isRegister ? 'new-password' : 'current-password';
   el.btnAuthSwitch.textContent = isRegister ? '已有账号？去登录' : '没有账号？去注册';
   el.authError.classList.add('hidden');
   el.authUsername.value = '';
   el.authPassword.value = '';
   el.authModal.classList.remove('hidden');
+  el.authUsername.focus();
 }
 
 function hideAuthModal() {
   el.authModal.classList.add('hidden');
 }
 
+function clearSession() {
+  state.sessionGeneration += 1;
+  syncEngine.destroy();
+  state.token = null;
+  state.user = null;
+  state.currentDoc = null;
+  state.pendingConflict = null;
+  state.pendingDraft = null;
+  state.documents = [];
+  state.documentPage = 0;
+  state.documentTotal = 0;
+  sessionStorage.removeItem('mce_token');
+  sessionStorage.removeItem('mce_user');
+  el.userInfo.textContent = '未登录';
+  el.btnAuthToggle.textContent = '登录';
+  el.storageBanner.classList.add('hidden');
+  el.draftBanner.classList.add('hidden');
+  el.conflictModal.classList.add('hidden');
+  editor.setValues({ title: '', content: '' });
+  updateDocumentControls();
+  renderDocumentList();
+}
+
+function handleExpiredSession(err) {
+  if (!(err instanceof AuthError) && err?.status !== 401) return false;
+  if (!state.token) return true;
+  const backedUp = syncEngine.flushDraft();
+  if (backedUp) {
+    clearSession();
+  } else {
+    // Keep the only in-memory copy available for download or same-account recovery.
+    state.sessionGeneration += 1;
+    state.token = null;
+    syncEngine.setToken(null);
+    syncEngine.setState(SyncState.AUTH_REQUIRED, { storageOk: false });
+    sessionStorage.removeItem('mce_token');
+    sessionStorage.removeItem('mce_user');
+    el.userInfo.textContent = '登录已过期';
+    el.btnAuthToggle.textContent = '重新登录';
+    updateDocumentControls();
+  }
+  const notice = backedUp ? '登录已过期，请重新登录。' : '登录已过期，本地备份失败。请用原账号登录，或关闭弹窗下载正文。';
+  el.statusText.textContent = notice;
+  showAuthModal(false);
+  el.authError.textContent = notice;
+  el.authError.classList.remove('hidden');
+  return true;
+}
+
 el.btnAuthToggle.addEventListener('click', () => {
   if (state.token) {
     if (!syncEngine.flushDraft()) return;
-    state.sessionGeneration += 1;
-    // 退出登录。
-    //
-    // 【重要】必须先销毁同步引擎。
-    // 原实现只清了 state 上的字段，**没有**销毁 SyncEngine，
-    // 于是引擎仍持有旧账号的 token / userId / docId，
-    // 已排入的防抖定时器照常触发 → **用户已退出登录，旧账号的文档仍被写入**。
-    //
-    // destroy() 会让世代号自增，此后到达的旧响应一律被丢弃（SYNC.md §8.2）。
-    syncEngine.destroy();
-
-    state.user = null;
-    state.token = null;
-    state.currentDoc = null;
-    state.pendingConflict = null;
-    state.pendingDraft = null;
-    state.documents = [];
-    state.documentPage = 0;
-    state.documentTotal = 0;
-
-    // 令牌存 sessionStorage 而非 localStorage（docs/API.md §7）：
-    // localStorage 跨标签页持久化，放大 XSS 暴露面与令牌寿命。
-    sessionStorage.removeItem('mce_token');
-    sessionStorage.removeItem('mce_user');
-
-    el.userInfo.textContent = '未登录';
-    el.btnAuthToggle.textContent = '登录';
-    el.docInfo.textContent = '版本: -';
-    el.draftBanner.classList.add('hidden');
-    el.conflictModal.classList.add('hidden');
-    renderDocumentList();
-    editor.setValues({ title: '', content: '' });
+    clearSession();
+    el.statusText.textContent = '已退出登录';
   } else {
     showAuthModal(false);
   }
 });
 
-el.btnAuthClose.addEventListener('click', hideAuthModal);
+function closeAuthModal() {
+  hideAuthModal();
+  el.btnAuthToggle.focus();
+}
+
+el.btnAuthClose.addEventListener('click', closeAuthModal);
+
+el.authModal.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeAuthModal();
+});
 
 el.btnAuthSwitch.addEventListener('click', () => {
   showAuthModal(!state.isRegisterMode);
@@ -604,6 +672,12 @@ el.authForm.addEventListener('submit', async (e) => {
       body: { username, password },
     });
 
+    const recoverInMemory = Boolean(state.currentDoc && state.user && !state.token);
+    if (recoverInMemory && state.user.id !== data.user.id) {
+      el.authError.textContent = '这篇文档只有内存副本，请先用原账号登录并保存。';
+      el.authError.classList.remove('hidden');
+      return;
+    }
     state.token = data.token;
     state.user = data.user;
     // 令牌存 sessionStorage（docs/API.md §7）
@@ -615,7 +689,8 @@ el.authForm.addEventListener('submit', async (e) => {
     syncEngine.setToken(state.token);
 
     hideAuthModal();
-    await loadDocumentList();
+    updateDocumentControls();
+    if (!await loadDocumentList() || recoverInMemory) return;
 
     if (state.documents.length > 0) {
       await openDocument(state.documents[0].id);
@@ -654,6 +729,8 @@ document.addEventListener('keydown', (event) => {
 
 // 8. 启动引导
 (async function initApp() {
+  updateDocumentControls();
+  renderDocumentList();
   const savedToken = sessionStorage.getItem('mce_token');
   const savedUser = sessionStorage.getItem('mce_user');
 
@@ -664,13 +741,12 @@ document.addEventListener('keydown', (event) => {
       el.userInfo.textContent = state.user.username;
       el.btnAuthToggle.textContent = '退出';
       syncEngine.setToken(state.token);
-      await loadDocumentList();
+      if (!await loadDocumentList()) return;
       if (state.documents.length > 0) {
         await openDocument(state.documents[0].id);
       }
     } catch {
-      sessionStorage.removeItem('mce_token');
-      sessionStorage.removeItem('mce_user');
+      clearSession();
       showAuthModal(false);
     }
   } else {

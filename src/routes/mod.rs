@@ -29,7 +29,13 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                     // 超限时返回 413 而非 actix 默认的 400
                     .error_handler(|err, _req| {
                         let e = match err {
-                            actix_web::error::JsonPayloadError::Overflow { .. } => {
+                            // actix-web 的 JsonPayloadError 有**两个**溢出变体：
+                            //   Overflow            —— 边读边判超出 limit
+                            //   OverflowKnownLength —— Content-Length 已知时直接判超
+                            // 只匹配前者会让后者落到 other 分支变成 400，
+                            // 与 docs/API.md §6「>2 MiB 一律 413」不符（W6 F-01）。
+                            actix_web::error::JsonPayloadError::Overflow { .. }
+                            | actix_web::error::JsonPayloadError::OverflowKnownLength { .. } => {
                                 crate::error::AppError::PayloadTooLarge
                             }
                             actix_web::error::JsonPayloadError::ContentType => {
@@ -55,6 +61,15 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
             // 拒绝；本项目的 404 兜底会把它转成结构化错误体。
             .service(
                 web::scope("/documents")
+                    // 路径参数非法（如非 UUID）时，actix 默认返回 404 + text/plain，
+                    // 既违反 docs/API.md §1「非法 UUID 统一 400」，也与「资源不存在 404」
+                    // 混淆。此处统一映射为 400 + 结构化 JSON（W6 F-02）。
+                    .app_data(web::PathConfig::default().error_handler(|err, _req| {
+                        let e =
+                            crate::error::AppError::bad_request(format!("路径参数不合法：{err}"));
+                        let response = e.error_response();
+                        actix_web::error::InternalError::from_response(e, response).into()
+                    }))
                     .route("", web::get().to(documents::list_documents))
                     .route("", web::post().to(documents::create_document))
                     .route("/{id}", web::get().to(documents::get_document))
