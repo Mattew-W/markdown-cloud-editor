@@ -2,7 +2,7 @@
 
 一款可以在浏览器里写 Markdown 的个人文档编辑器。左侧写正文，右侧实时看排版。改动会自动保存到 PostgreSQL，换一个浏览器登录同一账号，也能接着写。
 
-[查看可运行的最终版](https://github.com/Mattew-W/markdown-cloud-editor/tree/w6-final-project)
+[下载完整项目 ZIP](https://github.com/Mattew-W/markdown-cloud-editor/archive/refs/heads/main.zip)
 
 ![墨页桌面界面。文档列表在左侧，正文和实时预览并排显示。](docs/moye-editor.png)
 
@@ -18,7 +18,7 @@
 需要 Rust **1.99+**、PostgreSQL **17** 和 Node.js **22+**。以下命令在 Windows PowerShell 7 中运行。
 
 ```powershell
-git clone --branch w6-final-project https://github.com/Mattew-W/markdown-cloud-editor.git
+git clone https://github.com/Mattew-W/markdown-cloud-editor.git
 cd markdown-cloud-editor
 Copy-Item .env.example .env
 ```
@@ -43,6 +43,6 @@ npm test --prefix frontend
 
 真实数据库测试使用独立的 `TEST_DATABASE_URL`。最终版用 Edge 和 PostgreSQL 验证过自动保存、双会话冲突处理、断网恢复及账号隔离。
 
-[系统架构](docs/ARCHITECTURE.md) · [API 文档](docs/API.md) · [数据库设计](docs/DATABASE.md) · [最终版验收记录](https://github.com/Mattew-W/markdown-cloud-editor/blob/w6-final-project/docs/FINAL_AUDIT.md)
+[系统架构](docs/ARCHITECTURE.md) · [API 文档](docs/API.md) · [数据库设计](docs/DATABASE.md) · [最终版验收记录](docs/FINAL_AUDIT.md)
 
 本项目为 35-380 课程 Project 10（Web-based Markdown Editor with Cloud Sync）的实现。
