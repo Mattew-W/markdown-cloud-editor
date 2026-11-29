@@ -332,7 +332,7 @@ jobs:
       # CI 有 postgres 服务容器，故此处**必定真实执行**——
       # 规范 §11/§12 不允许这些用例被静默跳过。
       #
-      # 每个用例建自己的 schema（t_% 前缀）以获得并行隔离，
+      # 每个用例建自己的 schema（t_、w4_ 或 w5_ 测试名称）以获得并行隔离，
       # 用例内不删除；运行前后各清一次，保证 CI 反复运行不残留。
       - name: 清理上次遗留的测试 schema
         env:
@@ -397,6 +397,9 @@ jobs:
       # editor.* / interop / sync / app。
       - name: 前端全部单元测试
         run: npm test --prefix frontend
+
+      - name: 同源静态服务器测试
+        run: node --test scripts/serve.test.mjs
 
       # 硬约束的机器校验：drafts.js 不得出现 DOM 操作。
       # 这条比人眼审阅可靠——M6 W1 就因直接操作 DOM 被判返工。

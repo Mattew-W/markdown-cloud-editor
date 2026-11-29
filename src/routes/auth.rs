@@ -220,7 +220,8 @@ pub fn json_config() -> web::JsonConfig {
     web::JsonConfig::default()
         .limit(MAX_AUTH_BODY_BYTES)
         .error_handler(|err, _| match err {
-            actix_web::error::JsonPayloadError::Overflow { .. } => {
+            actix_web::error::JsonPayloadError::Overflow { .. }
+            | actix_web::error::JsonPayloadError::OverflowKnownLength { .. } => {
                 actix_web::error::InternalError::from_response(
                     AppError::PayloadTooLarge,
                     AppError::PayloadTooLarge.error_response(),

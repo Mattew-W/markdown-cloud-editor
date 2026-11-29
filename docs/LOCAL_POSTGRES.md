@@ -39,7 +39,7 @@ From the repository root:
 
     psql -h localhost -U markdown_editor -d markdown_editor -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
 
-Enter the local database password at the prompt. The migration uses the project's numbered naming convention.
+Enter the local database password at the prompt. The migration uses the project's numbered naming convention. Apply it before starting the server: startup and `/health` check that the required tables and columns are readable, but do not apply migrations automatically.
 
 ## Run database-backed tests
 

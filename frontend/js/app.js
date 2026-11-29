@@ -95,7 +95,7 @@ const syncEngine = new SyncEngine({
   onConflict: (conflictData) => {
     state.pendingConflict = conflictData;
     el.serverVersionText.textContent = `v${conflictData.serverVersion}`;
-    el.localVersionText.textContent = `v${syncEngine.baseVersion}`;
+    el.localVersionText.textContent = `v${conflictData.clientVersion}`;
     el.conflictModal.classList.remove('hidden');
   },
   onError: (err) => {
@@ -509,6 +509,7 @@ el.btnConflictReload.addEventListener('click', async () => {
       state.pendingConflict = null;
       state.currentDoc = doc;
       editor.setValues({ title: doc.title, content: doc.content });
+      el.statChars.textContent = `${doc.content.length} 字符`;
       el.docInfo.textContent = `版本: v${doc.version}`;
       el.statusText.textContent = '已采用云端版本';
     } catch (err) {
@@ -522,7 +523,9 @@ el.btnConflictReload.addEventListener('click', async () => {
 el.btnConflictOverwrite.addEventListener('click', async () => {
   el.conflictModal.classList.add('hidden');
   if (state.pendingConflict) {
-    await syncEngine.resolveOverwrite(state.pendingConflict.serverVersion);
+    const conflict = state.pendingConflict;
+    state.pendingConflict = null;
+    await syncEngine.resolveOverwrite(conflict.serverVersion);
   }
 });
 
@@ -534,6 +537,7 @@ el.btnRestoreDraft.addEventListener('click', () => {
       title: state.pendingDraft.title,
       content: state.pendingDraft.content,
     });
+    el.statChars.textContent = `${state.pendingDraft.content.length} 字符`;
     syncEngine.onInput(state.pendingDraft.title, state.pendingDraft.content);
     if (conflict) {
       const snapshot = syncEngine.captureSnapshot();
@@ -723,7 +727,7 @@ window.addEventListener('pagehide', () => syncEngine.flushDraft());
 document.addEventListener('keydown', (event) => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
-    void syncEngine.flushSave();
+    if (state.currentDoc && state.token) void syncEngine.flushSave();
   }
 });
 

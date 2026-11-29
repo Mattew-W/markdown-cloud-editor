@@ -224,3 +224,63 @@ async fn health_returns_200_when_db_reachable() {
     assert_eq!(body["status"], "ok");
     assert_eq!(body["database"], "up");
 }
+
+/// 空 schema 即使数据库连接成功也不能通过就绪检查；迁移后应恢复。
+#[actix_web::test]
+#[ignore = "需要真实 PostgreSQL：先设 TEST_DATABASE_URL 再用 --ignored 运行"]
+async fn health_requires_migrated_business_tables() {
+    let url = test_database_url().expect("需要设置 TEST_DATABASE_URL");
+    let schema = format!("t_health_{}", uuid::Uuid::new_v4().simple());
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .after_connect({
+            let schema = schema.clone();
+            move |conn, _| {
+                let statement = format!("SET search_path TO {schema}");
+                Box::pin(async move {
+                    sqlx::query(&statement).execute(conn).await?;
+                    Ok(())
+                })
+            }
+        })
+        .connect(&url)
+        .await
+        .expect("连接测试数据库失败");
+    sqlx::query(&format!("CREATE SCHEMA {schema}"))
+        .execute(&pool)
+        .await
+        .expect("创建隔离测试 schema 失败");
+
+    let app = test::init_service(
+        App::new()
+            .app_data(web::Data::new(AppState::new(pool.clone())))
+            .wrap(RequestIdLayer)
+            .configure(configure_app),
+    )
+    .await;
+    let response =
+        test::call_service(&app, test::TestRequest::get().uri("/health").to_request()).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        markdown_cloud_editor::state::check_database_ready(&pool)
+            .await
+            .is_err()
+    );
+
+    sqlx::raw_sql(include_str!("../migrations/0001_init.sql"))
+        .execute(&pool)
+        .await
+        .expect("测试 schema 迁移失败");
+    let response =
+        test::call_service(&app, test::TestRequest::get().uri("/health").to_request()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(
+        markdown_cloud_editor::state::check_database_ready(&pool)
+            .await
+            .is_ok()
+    );
+    sqlx::query(&format!("DROP SCHEMA {schema} CASCADE"))
+        .execute(&pool)
+        .await
+        .expect("清理隔离测试 schema 失败");
+}
