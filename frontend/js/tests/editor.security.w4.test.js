@@ -1,5 +1,5 @@
 // js/tests/editor.security.w4.test.js —— M5 W4：安全渲染补强（M5-04）+ 版本闭环（M5-05）
-// 使用 jsdom + 真实 marked 12.0.2 + 真实 DOMPurify 3.3.3（与运行时 vendor 同版本），
+// 使用 jsdom + 真实 marked 12.0.2 + 真实 DOMPurify 3.5.1（与运行时 vendor 同版本），
 // 检查真实 DOM 结果；单行 Markdown 链接与连续 HTML block 分开测，
 // 不能由“没有危险 href”推断 a 元素一定保留或删除。
 import { test } from "node:test";
@@ -100,7 +100,7 @@ test("版本闭环：package.json 精确版本 = node_modules 实测 = vendor �
     "utf8"
   );
   const markedVendorVer = markedVendor.match(/marked v([0-9]+\.[0-9]+\.[0-9]+)/)[1];
-  const purifyVendorVer = purifyVendor.match(/version="([0-9]+\.[0-9]+\.[0-9]+)"/)[1];
+  const purifyVendorVer = purifyVendor.match(/DOMPurify ([0-9]+\.[0-9]+\.[0-9]+)/)[1];
 
   assert.equal(
     pkg.devDependencies.marked,

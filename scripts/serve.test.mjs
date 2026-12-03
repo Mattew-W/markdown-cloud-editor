@@ -22,7 +22,7 @@ test('serves only runtime assets and still proxies the API', async (t) => {
     });
   });
   const url = `http://127.0.0.1:${port}`;
-  for (const asset of ['/', '/css/style.css', '/js/app.js', '/js/sync.js', '/vendor/marked/marked.min.js']) {
+  for (const asset of ['/', '/css/style.css', '/js/app.js', '/js/sync.js', '/js/document-check.js', '/vendor/marked/marked.min.js', '/vendor/katex/katex.min.js', '/vendor/katex/katex.min.css', '/vendor/katex/fonts/KaTeX_Main-Regular.woff2', '/vendor/marked-katex-extension/index.umd.js']) {
     assert.equal((await fetch(url + asset)).status, 200, asset);
   }
   for (const hidden of ['/package.json', '/package-lock.json', '/js/tests/app.test.js', '/js/README.md', '/run_tests.mjs']) {

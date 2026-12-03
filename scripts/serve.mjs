@@ -25,10 +25,14 @@ const PUBLIC_FILES = new Set([
   '/js/api.js',
   '/js/app.js',
   '/js/drafts.js',
+  '/js/document-check.js',
   '/js/editor.js',
   '/js/sync.js',
   '/vendor/dompurify/purify.min.js',
   '/vendor/marked/marked.min.js',
+  '/vendor/katex/katex.min.js',
+  '/vendor/katex/katex.min.css',
+  '/vendor/marked-katex-extension/index.umd.js',
 ]);
 
 const MIME = {
@@ -41,6 +45,9 @@ const MIME = {
   '.png': 'image/png',
   '.ico': 'image/x-icon',
   '.map': 'application/json; charset=utf-8',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
 };
 
 function sendFile(res, filePath) {
@@ -101,7 +108,8 @@ const server = http.createServer((req, res) => {
 
   // 静态：仅提供允许的文件，并防止目录穿越。
   const assetPath = pathname === '/' ? '/index.html' : pathname;
-  if (!PUBLIC_FILES.has(assetPath)) {
+  const isKatexFont = /^\/vendor\/katex\/fonts\/KaTeX_[A-Za-z0-9-]+\.(woff2?|ttf)$/.test(assetPath);
+  if (!PUBLIC_FILES.has(assetPath) && !isKatexFont) {
     res.writeHead(404).end('not found');
     return;
   }

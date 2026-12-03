@@ -227,3 +227,9 @@
 | `POST /auth/login` | ✅ 已实现（虚拟哈希对齐时序） |
 | `/documents` 全部 | ✅ 已实现（列表、创建、读取、更新和删除） |
 | 限流 | 已实现，按客户端 IP 对注册和登录共同计数 |
+
+## 9. 文档检查扩展
+
+`POST /api/v1/checks/json` 检查 JSON 代码块。请求需要 `Authorization: Bearer <token>`，请求体为 `{"blocks":["{\"a\":1}", "{\"a\":1,}"]}`。响应按输入顺序返回 `{"results":[{"valid":true,"message":null,"fix_offset":null},{"valid":false,"message":"错误说明","fix_offset":6}]}`。`fix_offset` 为待删除逗号的 UTF-16 偏移，无法提供明确修改时为 `null`。
+
+一次最多检查 1000 个代码块，代码块内容合计最多 262,144 UTF-8 字节。数量超限返回 400，大小超限返回 413，身份无效返回 401。接口只检查请求中的内容，不读取或保存文档。客户端在服务不可用时使用本地检查，公式始终在本地检查。

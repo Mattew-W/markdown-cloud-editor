@@ -10,6 +10,7 @@
 use actix_web::{ResponseError, web};
 
 pub mod auth;
+pub mod document_check;
 pub mod documents;
 pub mod health;
 
@@ -62,6 +63,7 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                     .route("/register", web::post().to(auth::register))
                     .route("/login", web::post().to(auth::login)),
             )
+            .route("/checks/json", web::post().to(document_check::check_json))
             // 文档路由。`{id}` 为 UUID，非法 UUID 由 actix 的 Path 提取器
             // 拒绝；本项目的 404 兜底会把它转成结构化错误体。
             .service(

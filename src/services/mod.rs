@@ -8,6 +8,7 @@
 //! - [`document_service`]：文档增删改查业务校验、CAS 乐观锁冲突识别
 
 pub mod auth_service;
+pub mod document_check;
 pub mod document_service;
 
 pub use auth_service::{dummy_hash, login, map_password_error, register};
