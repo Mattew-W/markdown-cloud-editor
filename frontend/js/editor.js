@@ -213,8 +213,12 @@ export function insertMathTemplate(input, template) {
     prefix = '$\\sqrt{';
     suffix = '}$';
   } else if (template === 'display') {
-    prefix = (start > 0 && input.value[start - 1] !== '\n' ? '\n' : '') + '$$\n';
-    suffix = '\n$$' + (end < input.value.length && input.value[end] !== '\n' ? '\n' : '');
+    const before = input.value.slice(0, start);
+    const after = input.value.slice(end);
+    const beforeBreak = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+    const afterBreak = !after || after.startsWith('\n\n') ? '' : after.startsWith('\n') ? '\n' : '\n\n';
+    prefix = beforeBreak + '$$\n';
+    suffix = '\n$$' + afterBreak;
   } else {
     return false;
   }

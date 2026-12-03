@@ -110,6 +110,39 @@ test('公式工具保留选区并通知自动保存，非编辑状态不能插�
   dom.window.close();
 });
 
+test('独立公式工具在段落间插入可渲染和检查的公式块', () => {
+  const dom = setup();
+  const { window } = dom;
+  const input = window.document.getElementById('docContent');
+  input.readOnly = false;
+  for (const [before, after] of [['前文', '后文'], ['前文\n', '\n后文'], ['前文\n\n', '\n\n后文'], ['', '']]) {
+    input.value = `${before}x^2${after}`;
+    input.setSelectionRange(before.length, before.length + 3);
+    assert.equal(insertMathTemplate(input, 'display'), true);
+    const preview = window.document.createElement('div');
+    preview.innerHTML = window.DOMPurify.sanitize(window.marked.parse(input.value));
+    assert.equal(preview.querySelectorAll('.katex-display').length, 1);
+    const report = checkDocument(input.value, window.marked, window.katex);
+    assert.equal(report.checked, 1);
+    assert.equal(report.results.length, 0);
+  }
+  dom.window.close();
+});
+
+test('表格中的公式逐格检查并定位，无法准确映射的单元格会报告', () => {
+  const dom = setup();
+  const source = '| $\\badcommand$ | 合法 |\r\n| --- | --- |\r\n| $\\badcommand$ | $x$ |\r\n| 带\\|竖线 $x$ | $\\badcommand$ |';
+  const report = checkDocument(source, dom.window.marked, dom.window.katex);
+  assert.equal(report.checked, 4);
+  assert.equal(report.results.length, 3);
+  assert.deepEqual(report.results.map((result) => result.line), [1, 3, 4]);
+  for (const result of report.results) {
+    assert.equal(source.slice(result.start, result.end), '$\\badcommand$');
+  }
+  assert.equal(report.unlocated, 1);
+  dom.window.close();
+});
+
 test('检查 JSON 和公式并保留原文位置，代码里的公式不被检查', () => {
   const dom = setup();
   const source = '中文\r\n\r\n```json\r\n{"x": 1,}\r\n```\r\n\r\n```text\r\n$\\bad$\r\n```\r\n\r\n$\\badcommand$';

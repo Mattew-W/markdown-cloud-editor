@@ -121,7 +121,47 @@ export function checkDocument(source, marked, katex, jsonResults = null) {
       inspect(token, start);
       if (token.tokens) visit(token.tokens, token.raw, start);
       if (token.items) visit(token.items, token.raw, start);
+      if (token.type === 'table') visitTable(token, start);
     }
+  }
+
+  function visitTable(table, tableStart) {
+    const lines = table.raw.split('\n');
+    const offsets = [];
+    let offset = 0;
+    for (const line of lines) {
+      offsets.push(offset);
+      offset += line.length + 1;
+    }
+    const rows = [table.header, ...table.rows];
+    rows.forEach((row, rowIndex) => {
+      const lineIndex = rowIndex === 0 ? 0 : rowIndex + 1;
+      const line = lines[lineIndex] || '';
+      const cells = [];
+      let cellStart = 0;
+      for (let index = 0; index < line.length; index++) {
+        if (line[index] !== '|') continue;
+        let slashes = 0;
+        for (let previous = index - 1; previous >= 0 && line[previous] === '\\'; previous--) slashes++;
+        if (slashes % 2) continue;
+        cells.push({ raw: line.slice(cellStart, index), start: cellStart });
+        cellStart = index + 1;
+      }
+      cells.push({ raw: line.slice(cellStart), start: cellStart });
+      if (cells.length && !cells[0].raw.trim()) cells.shift();
+      if (cells.length && !cells[cells.length - 1].raw.trim()) cells.pop();
+
+      row.forEach((cell, cellIndex) => {
+        if (!cell.text) return;
+        const original = cells[cellIndex];
+        if (!original || original.raw.trim() !== cell.text) {
+          unlocated += 1;
+          return;
+        }
+        const leading = original.raw.length - original.raw.trimStart().length;
+        visit(cell.tokens, cell.text, tableStart + offsets[lineIndex] + original.start + leading);
+      });
+    });
   }
 
   visit(marked.lexer(text), text, 0);
