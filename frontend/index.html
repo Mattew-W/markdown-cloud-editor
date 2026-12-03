@@ -6,8 +6,11 @@
   <title>墨页 · Markdown 云编辑器</title>
   <meta name="theme-color" content="#233e35">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="vendor/katex/katex.min.css">
   <script src="vendor/marked/marked.min.js"></script>
   <script src="vendor/dompurify/purify.min.js"></script>
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="vendor/marked-katex-extension/index.umd.js"></script>
 </head>
 <body>
   <header class="masthead">
@@ -29,6 +32,7 @@
         </div>
         <div class="actions" aria-label="文档操作">
           <button id="btnSaveNow" class="button primary" type="button" title="保存（Ctrl+S / ⌘S）" disabled>保存</button>
+          <button id="btnCheckDocument" class="button" type="button" disabled>检查文档</button>
           <button id="btnDownloadMarkdown" class="button" type="button" disabled>下载 Markdown</button>
           <button id="btnDeleteDoc" class="button danger" type="button" disabled>删除</button>
         </div>
@@ -44,9 +48,23 @@
           <button id="btnDiscardDraft" class="button" type="button">丢弃草稿</button>
         </div>
       </div>
+      <section id="checkPanel" class="check-panel hidden" aria-labelledby="checkHeading">
+        <div class="check-heading"><h2 id="checkHeading">代码与公式检查</h2><button id="btnCloseCheck" class="button" type="button">关闭</button></div>
+        <p>在线时 JSON 代码块会发送到当前服务器检查，公式在本地检查。结果仅反映语法和支持范围。</p>
+        <p id="checkSummary" aria-live="polite"></p>
+        <ol id="checkResults" class="check-results"></ol>
+        <button id="btnUndoCheck" class="button hidden" type="button">撤销检查修改</button>
+      </section>
       <div class="pages">
         <section class="pane writing" aria-labelledby="writeHeading">
           <div class="pane-head"><h2 id="writeHeading"><i class="code-icon" aria-hidden="true">&lt;/&gt;</i> Markdown 正文</h2><span id="statChars">0 字符</span></div>
+          <div class="math-tools" role="toolbar" aria-label="插入公式">
+            <span>公式</span>
+            <button type="button" data-math-template="inline" title="插入行内公式" disabled>行内</button>
+            <button type="button" data-math-template="display" title="插入独立公式" disabled>独立</button>
+            <button type="button" data-math-template="fraction" title="插入分式" disabled>分式</button>
+            <button type="button" data-math-template="root" title="插入根式" disabled>根式</button>
+          </div>
           <textarea id="docContent" aria-label="Markdown 正文输入区" placeholder="新建或选择一篇文档，开始写作。" spellcheck="false" readonly></textarea>
         </section>
         <section class="pane proof" aria-labelledby="previewHeading">

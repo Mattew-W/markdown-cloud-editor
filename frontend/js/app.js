@@ -8,9 +8,10 @@
  */
 
 import { apiFetch, ApiError, AuthError, VersionConflictError } from './api.js';
-import { createEditor } from './editor.js';
+import { createEditor, createMathExtension, insertMathTemplate, prepareMarkdownForPreview } from './editor.js';
 import { SyncEngine, SyncState } from './sync.js';
 import * as drafts from './drafts.js';
+import { createDocumentChecker } from './document-check.js';
 
 const DOCUMENT_PAGE_SIZE = 100;
 
@@ -78,13 +79,37 @@ const state = {
   documentRequest: 0,
 };
 
+const mathButtons = document.querySelectorAll('[data-math-template]');
+mathButtons.forEach((button) => {
+  button.addEventListener('pointerdown', (event) => event.preventDefault());
+  button.addEventListener('click', () => insertMathTemplate(el.contentInput, button.dataset.mathTemplate));
+});
+
+if (window.marked && window.markedKatex && window.katex) {
+  window.marked.use(window.markedKatex({ nonStandard: true, throwOnError: false, trust: false, maxExpand: 1000, maxSize: 20 }));
+  window.marked.use(createMathExtension(window.katex));
+}
+
 // 1. 初始化编辑器组件
 const editor = createEditor({
   titleInput: el.titleInput,
   contentInput: el.contentInput,
   previewElement: el.previewContainer,
-  parseMarkdown: window.marked && window.DOMPurify ? (text) => window.marked.parse(text) : null,
+  parseMarkdown: window.marked && window.DOMPurify ? (text) => window.marked.parse(prepareMarkdownForPreview(text)) : null,
   sanitizeHtml: window.marked && window.DOMPurify ? (html) => window.DOMPurify.sanitize(html) : null,
+});
+
+const checker = createDocumentChecker({
+  document,
+  input: el.contentInput,
+  marked: window.marked,
+  katex: window.katex,
+  getDocument: () => state.currentDoc,
+  checkJson: (blocks) => apiFetch('/checks/json', {
+    method: 'POST',
+    token: state.token,
+    body: { blocks },
+  }),
 });
 
 // 2. 初始化同步引擎
@@ -160,6 +185,8 @@ function downloadMarkdown() {
 
 function updateDocumentControls() {
   const editable = Boolean(state.currentDoc && state.token);
+  checker.setEditable(editable);
+  mathButtons.forEach((button) => { button.disabled = !editable; });
   el.titleInput.readOnly = !editable;
   el.contentInput.readOnly = !editable;
   el.btnSaveNow.disabled = !editable;
@@ -180,6 +207,7 @@ function updateDocumentControls() {
 // 监听编辑器输入，通知同步引擎
 editor.onInput(({ title, content }) => {
   if (el.contentInput.readOnly) return;
+  checker.invalidate();
   el.statChars.textContent = `${content.length} 字符`;
   syncEngine.onInput(title, content);
 });
