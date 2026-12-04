@@ -35,20 +35,20 @@ secrets/
 
 # 发布产物/收件区：默认不进仓库；*.md、*.txt 等文本记录除外
 # Git 规则：父目录被排除后，子文件无法用 ! 重新纳入；因此根目录用白名单
-GPT_WORKSPACE/deliverables/*
-!GPT_WORKSPACE/deliverables/README.md
-!GPT_WORKSPACE/deliverables/W1-*/
-!GPT_WORKSPACE/deliverables/收件/
-!GPT_WORKSPACE/deliverables/*.md
-!GPT_WORKSPACE/deliverables/*.txt
+archive/deliverables/*
+!archive/deliverables/README.md
+!archive/deliverables/W1-*/
+!archive/deliverables/收件/
+!archive/deliverables/*.md
+!archive/deliverables/*.txt
 
 # 收件区内部：只忽略 ZIP / docx 二进制，保留 md/txt/json/js/html/yml
-GPT_WORKSPACE/deliverables/收件/**/*.zip
-GPT_WORKSPACE/deliverables/收件/**/*.docx
+archive/deliverables/收件/**/*.zip
+archive/deliverables/收件/**/*.docx
 
 # 大二进制产物（ZIP、docx）永不入库
 *.zip
-GPT_WORKSPACE/deliverables/**/*.docx
+archive/deliverables/**/*.docx
 
 # Local databases and editor/OS files
 *.sqlite

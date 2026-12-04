@@ -152,6 +152,6 @@ previewElement.innerHTML = safeHtml;
 2. **文档与规范体系**：
    - `docs/PROJECT_SPEC.md`、`docs/ARCHITECTURE.md`、`docs/DATABASE.md`、`docs/API.md`、`docs/SYNC.md`、`docs/INTERFACES.md`。
 3. **团队管理与阶段交付证据链**：
-   - W1–W6 完整任务包与收件审核档案（`GPT_WORKSPACE/deliverables/`）。
+   - W1–W3 收件审核档案（`archive/deliverables/`）及 W6 结项材料（`docs/W6/`）。
 4. **结项验收结论**：
    - 软件系统已达成全功能生产就绪状态，所有测试指标与非功能性要求均 100% 达标。

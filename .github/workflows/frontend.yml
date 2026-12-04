@@ -22,7 +22,7 @@ jobs:
 
       # 【2026-11-15 修正：指向当前 frontend/ 而非 W1 归档区】
       #
-      # 原实现跑的是 `GPT_WORKSPACE/deliverables/收件/W1/M6/正式模块草案_frontend`
+      # 原实现跑的是 `archive/deliverables/收件/W1/M6/正式模块草案_frontend`
       # —— 那是 W1 阶段 M6 的**归档副本**，与当前的 `frontend/` 无关。
       # 结果是：W1 之后所有前端改动（api.js / drafts.js / editor.js /
       # sync.js / app.js 及其全部测试）在这个 job 里**完全不被检查**。
