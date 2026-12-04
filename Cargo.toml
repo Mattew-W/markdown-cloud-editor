@@ -18,6 +18,8 @@ path = "src/main.rs"
 [dependencies]
 # HTTP 服务
 actix-web = "4.11"
+actix-files = "0.6.10"
+percent-encoding = "2"
 # 数据库访问（运行时查询，不使用编译期校验宏，故无需 cargo sqlx prepare）
 sqlx = { version = "0.8", default-features = false, features = [
     "runtime-tokio-rustls",

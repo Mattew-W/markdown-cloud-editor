@@ -28,7 +28,7 @@
 
 ## 本地运行
 
-需要 Rust **1.99+**、PostgreSQL **17** 和 Node.js **22+**。以下命令在 Windows PowerShell 7 中运行。
+需要 Rust **1.99+** 和 PostgreSQL **17**。前端开发和测试还需要 Node.js **22+**。以下命令在 Windows PowerShell 7 中运行。
 
 ```powershell
 git clone https://github.com/Mattew-W/markdown-cloud-editor.git
@@ -42,7 +42,11 @@ Copy-Item .env.example .env
 .\scripts\start.ps1
 ```
 
-打开[本地编辑器](http://127.0.0.1:8081/)，注册账号即可开始。网页默认使用 **8081**，API 使用 **8080**，可通过 [/health](http://127.0.0.1:8081/health) 检查服务。按 `Ctrl+C` 停止。
+打开[本地编辑器](http://127.0.0.1:8081/)，注册账号即可开始。Rust 应用默认在 **8081** 提供页面与同源 API，同时保留 **8080** API 入口。可通过 [/health](http://127.0.0.1:8081/health) 检查服务。按 `Ctrl+C` 停止。
+
+使用 `-ApiPort` 和 `-WebPort` 可以指定两个监听端口。使用 `./scripts/start.ps1 -SinglePort` 只监听 **8081**，可同时指定 `-WebPort` 调整该端口。浏览器的本地草稿和登录会话按地址隔离，调整网页端口后，请使用原地址读取已有草稿。
+
+单独运行或部署 Rust 可执行文件时，可用 `MCE_FRONTEND_DIR` 指定 `frontend` 资源目录的绝对路径。启动脚本会自动设置该目录。
 
 ## 技术与测试
 

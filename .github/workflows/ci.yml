@@ -398,9 +398,6 @@ jobs:
       - name: 前端全部单元测试
         run: npm test --prefix frontend
 
-      - name: 同源静态服务器测试
-        run: node --test scripts/serve.test.mjs
-
       # 硬约束的机器校验：drafts.js 不得出现 DOM 操作。
       # 这条比人眼审阅可靠——M6 W1 就因直接操作 DOM 被判返工。
       - name: 校验 drafts.js 零 DOM

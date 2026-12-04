@@ -39,7 +39,6 @@ Run from the repository root:
     cargo doc --locked --no-deps
     npm ci --prefix frontend
     npm test --prefix frontend
-    node --test scripts/serve.test.mjs
 
 Database-backed tests are ignored in a normal local run. Set TEST_DATABASE_URL to a dedicated PostgreSQL 17 test database before running:
 
