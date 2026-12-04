@@ -31,6 +31,20 @@
  * @module drafts
  */
 
+/**
+ * @typedef {Object} DraftRecord
+ * @property {string} user_id
+ * @property {string} doc_id
+ * @property {string} edit_session_id
+ * @property {number} base_version
+ * @property {string} title
+ * @property {string} content
+ * @property {number} local_revision
+ * @property {string} recorded_at
+ */
+
+/** @typedef {Pick<Storage, 'getItem'|'setItem'|'removeItem'|'key'|'length'>} StorageAdapter */
+
 /** 草稿键前缀。枚举时按此前缀扫描，避免遍历全部 localStorage。 */
 export const DRAFT_KEY_PREFIX = 'markdown-editor:draft:';
 
@@ -320,7 +334,7 @@ export function saveDraft(draft, storage) {
  *
  * @param {string} key
  * @param {StorageAdapter} [storage]
- * @returns {import('./types.js').DraftRecord | null}
+ * @returns {DraftRecord | null}
  * @throws {DraftStorageError} reason 为 corrupt / unavailable
  */
 export function readDraft(key, storage) {
@@ -359,7 +373,7 @@ export function readDraft(key, storage) {
  *
  * @param {{userId: string, docId?: string}} scope
  * @param {StorageAdapter} [storage]
- * @returns {import('./types.js').DraftRecord[]} 按 recordedAt DESC 排序
+ * @returns {DraftRecord[]} 按 recordedAt DESC 排序
  * @throws {DraftStorageError} reason 为 unavailable
  */
 export function listDrafts(scopeOrUserId, storageOrDocId, maybeStorage) {
@@ -655,7 +669,7 @@ return record.title === cloud.title && record.content === cloud.content;
  *
  * 本函数只做判定，不弹窗、不改状态、不触碰存储。
  *
- * @param {import('./types.js').DraftRecord} draft
+ * @param {DraftRecord} draft
  * @param {{title: string, content: string, version: number}} cloud
  * @returns {'confirm'|'adopt_cloud'|'conflict'}
  */
