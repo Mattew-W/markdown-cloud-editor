@@ -17,7 +17,7 @@
 //!
 //! # 设计约束
 //!
-//! - 除 [`error::AppError`] 外不构造 `HttpResponse`，保证错误结构统一。
+//! - 业务错误通过 [`error::AppError`] 构造 HTTP 响应，保证错误结构统一。
 //! - 对用户输入与外部故障**不使用** `unwrap` / `expect`。
 //! - 公开项一律带 Rustdoc（CI 以 `RUSTDOCFLAGS=-D warnings` 检查）。
 #![forbid(unsafe_code)]
@@ -49,7 +49,7 @@ pub use error::{AppError, ErrorCode};
 pub use state::AppState;
 
 use actix_web::http::StatusCode;
-use actix_web::{HttpResponse, ResponseError, web};
+use actix_web::web;
 
 /// 组装 HTTP 应用。
 ///
@@ -57,14 +57,8 @@ use actix_web::{HttpResponse, ResponseError, web};
 /// 测试必须走与生产**完全相同**的组装路径，否则测的不是真实行为。
 pub fn configure_app(cfg: &mut web::ServiceConfig) {
     cfg.configure(routes::configure)
-        // 未匹配任何路由时返回结构化错误体，而非 actix 默认的空 404。
-        // 这样前端拿到的所有错误形状一致（含 request_id）。
-        .default_service(web::to(not_found));
-}
-
-/// 404 兜底处理器。
-async fn not_found() -> HttpResponse {
-    AppError::NotFound.error_response()
+        // API 路由先匹配，其他路径按静态资源白名单处理。
+        .default_service(web::to(routes::static_files::fallback));
 }
 
 /// 未匹配路由时的响应状态，供测试断言。

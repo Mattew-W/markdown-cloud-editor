@@ -13,6 +13,7 @@ pub mod auth;
 pub mod document_check;
 pub mod documents;
 pub mod health;
+pub mod static_files;
 
 /// API 版本前缀。
 pub const API_PREFIX: &str = "/api/v1";

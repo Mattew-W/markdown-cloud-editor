@@ -8,7 +8,7 @@
 //!
 //! 对应项目规范 §09「启动时拒绝缺失密钥或明显占位值」。
 
-use std::io;
+use std::{io, net::SocketAddr, path::PathBuf};
 
 use actix_web::{App, HttpServer, web};
 use markdown_cloud_editor::{
@@ -16,6 +16,7 @@ use markdown_cloud_editor::{
     middleware::RequestIdLayer,
     routes::auth::AuthConfig,
     routes::auth::blocking::MAX_THREADS as BLOCKING_MAX_THREADS,
+    routes::static_files::StaticFiles,
     state::{AppState, check_database_ready},
 };
 use sqlx::postgres::PgPoolOptions;
@@ -44,6 +45,28 @@ async fn main() -> io::Result<()> {
 
     tracing::info!(bind_addr = %config.bind_addr, "configuration loaded");
 
+    let web_bind_addr = match std::env::var("MCE_WEB_BIND_ADDR") {
+        Ok(address) if address.eq_ignore_ascii_case("off") || address.is_empty() => None,
+        Ok(address) => Some(address.parse::<SocketAddr>().map_err(|error| {
+            io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("MCE_WEB_BIND_ADDR 无效：{error}"),
+            )
+        })?),
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => return Err(io::Error::new(io::ErrorKind::InvalidInput, error)),
+    };
+    let static_files = std::env::var_os("MCE_FRONTEND_DIR")
+        .map_or_else(StaticFiles::default, |path| {
+            StaticFiles::new(PathBuf::from(path))
+        });
+    if static_files.root().join("index.html").is_file() {
+        tracing::info!(frontend_dir = %static_files.root().display(), "frontend assets configured");
+    } else {
+        tracing::warn!(frontend_dir = %static_files.root().display(), "frontend assets not found; set MCE_FRONTEND_DIR to the frontend directory");
+    }
+    let static_files = web::Data::new(static_files);
+
     // 2. 数据库连接池。失败即退出：连不上库的服务无法履行 API 契约。
     let pool = match connect_pool(&config).await {
         Ok(p) => p,
@@ -69,9 +92,10 @@ async fn main() -> io::Result<()> {
     // Argon2id 是内存硬度运算，若与 HTTP 事件循环共用线程，
     // 并发认证会卡住该 worker 上分配到的无关请求（规范 §09 安全要求）。
     // `web::block` 默认使用该池，故无需额外注册。
-    HttpServer::new(move || {
+    let server = HttpServer::new(move || {
         App::new()
             .app_data(state.clone())
+            .app_data(static_files.clone())
             .app_data(web::Data::new(config.clone()))
             .app_data(auth_config.clone())
             .app_data(rate_limiter.clone())
@@ -79,9 +103,17 @@ async fn main() -> io::Result<()> {
             .configure(configure_app)
     })
     .worker_max_blocking_threads(BLOCKING_MAX_THREADS)
-    .bind(&bind_addr)?
-    .run()
-    .await
+    .bind(&bind_addr)?;
+
+    let server = if let Some(address) = web_bind_addr {
+        server.bind(address)?
+    } else {
+        server
+    };
+    for address in server.addrs() {
+        tracing::info!(%address, "HTTP server listening");
+    }
+    server.run().await
 }
 
 /// 初始化日志订阅器。
