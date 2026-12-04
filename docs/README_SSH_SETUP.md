@@ -1,5 +1,7 @@
 # Git 推送配置：SSH 通路（2026-10-21）
 
+本页记录 2026-10-21 的配置过程。当前仓库分支规则见[根目录 AGENTS.md](../AGENTS.md)。
+
 ## 结论先说
 
 **配置已全部做好，只剩一步需要你手动完成：在 GitHub 网页上添加 SSH 公钥。**
@@ -119,9 +121,8 @@ git@github.com:Mattew-W/markdown-cloud-editor.git
 
 - 仓库远程已切 SSH 地址，**在公钥添加前无法推送**（会报 `Permission denied (publickey)`）。
 - 本地 `codex/architecture` 分支有新提交待推：`57c073b`、`3863809`（M1 汇报表与 `.gitignore` 修正）。
-- **注意历史约束**：本地 `codex/architecture` 与远程 `main` **无共同祖先**（`git merge-base` 返回空）。    
-  按 `GPT_WORKSPACE/GIT_WORKFLOW.md`，**禁止强推、禁止 `--allow-unrelated-histories`**。    
-  推代码时必须基于 `origin/main` 开新分支走 PR 流程。
+- **注意历史约束**：本地 `codex/architecture` 与远程 `main` **无共同祖先**（`git merge-base` 返回空）。- 当时的处理要求是**禁止强推、禁止 `--allow-unrelated-histories`**。
+- 推代码时必须基于 `origin/main` 开新分支走 PR 流程。
 
 ---
 

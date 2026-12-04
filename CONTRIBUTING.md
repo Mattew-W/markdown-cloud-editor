@@ -3,15 +3,13 @@
 ## Branches
 
 1. Update your local main from origin/main before starting work.
-2. Create a branch from that updated main:
-   - feature/<short-description> for a feature
-   - fix/<short-description> for a bug fix
-   - docs/<short-description> for documentation
-3. Do not push directly to main. Push your branch and open a pull request targeting main.
+2. Create a lowercase task branch from that updated main using `w<week>-<owner-or-topic>-<short-task>`, such as `w7-docs-repository-layout`.
+3. Keep `w1` and `w2` as historical snapshots. Do not overwrite them.
+4. Do not push directly to main. Push your branch and open a pull request targeting main.
 
     git switch main
     git pull --ff-only origin main
-    git switch -c feature/short-description
+    git switch -c w7-docs-repository-layout
 
 ## Commits
 
@@ -29,7 +27,7 @@ Use concise, imperative commit subjects that describe the change. Keep each comm
 
 The repository owner is the sole GitHub maintainer. A second GitHub approval is not required. The author reviews the diff, checks the test evidence, resolves all review conversations, and records the review conclusion in the PR before merging.
 
-Only repository maintainers should administer branch rules. Merge using an allowed GitHub merge method after all required checks pass. Do not force-push to shared branches. Feature branches should be deleted after merge when practical.
+Only repository maintainers should administer branch rules. Merge using an allowed GitHub merge method after all required checks pass. Do not force-push to shared branches. Do not delete unmerged or historical branches without explicit authorization.
 
 ## Local checks
 
@@ -39,7 +37,9 @@ Run from the repository root:
     cargo clippy --locked --all-targets -- -D warnings
     cargo test --locked --all-targets
     cargo doc --locked --no-deps
-    node --test frontend/js/tests/drafts.test.js
+    npm ci --prefix frontend
+    npm test --prefix frontend
+    node --test scripts/serve.test.mjs
 
 Database-backed tests are ignored in a normal local run. Set TEST_DATABASE_URL to a dedicated PostgreSQL 17 test database before running:
 

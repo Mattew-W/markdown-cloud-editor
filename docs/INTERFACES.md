@@ -28,7 +28,7 @@ M6 W1 交件已完成范围练习，但作为正式模块判定**返工重写**�
 
 | 项 | 状态 |
 | --- | --- |
-| 交件位置 | `GPT_WORKSPACE/deliverables/收件/W1/M3/优化后代码_M3_W1_v2/password_demo/src/password.rs` |
+| 交件位置 | `archive/deliverables/收件/W1/M3/revision-v2/password_demo/src/password.rs` |
 | 代码可用性 | **可用。** 类型化错误、参数可配置、缺 salt/hash 时不误判为密码错误 |
 | `cargo fmt` | **未通过**（交件头部注释称已通过，实际未过 CI） |
 | 是否已合入 `src/` | **否。** `src/auth/` 目录当前不存在 |
