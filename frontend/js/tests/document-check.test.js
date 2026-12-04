@@ -224,6 +224,93 @@ test('服务器不可用时本地检查，迟到的结果不会作用于已修�
   dom.window.close();
 });
 
+test('Rust 诊断使用原文 UTF-16 位置，修复预览、应用和撤销保留内容', async () => {
+  const dom = setup();
+  const { document } = dom.window;
+  const input = document.getElementById('docContent');
+  const doc = { id: 'one' };
+  const source = '前😀\r\n```json\r\n{"😀":1,}\r\n```';
+  input.value = source;
+  const originalValue = input.value;
+  const comma = originalValue.indexOf(',}');
+  const checker = createDocumentChecker({
+    document, input, marked: dom.window.marked, katex: dom.window.katex, getDocument: () => doc,
+    analyzeDocument: async () => ({
+      checked_json: 1, checked_math: 0, unlocated: 0, truncated: false,
+      diagnostics: [{
+        rule: 'json.syntax', severity: 'error', message: 'JSON 语法错误',
+        start: comma + 1, end: comma + 2, line: 3,
+        fix: { start: comma, end: comma + 1, expected: ',', replacement: '' },
+      }],
+    }),
+  });
+  checker.setEditable(true);
+  input.addEventListener('input', () => checker.invalidate());
+  document.getElementById('btnCheckDocument').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(document.getElementById('checkSummary').textContent, /Rust 本地检查/);
+  assert.equal(document.querySelectorAll('#checkResults li').length, 1);
+  const previews = document.querySelectorAll('#checkResults pre');
+  assert.match(previews[0].textContent, /1,}/);
+  assert.match(previews[1].textContent, /1}/);
+  document.querySelector('#checkResults li button:last-child').click();
+  assert.equal(input.value, originalValue.replace(',}', '}'));
+  document.getElementById('btnUndoCheck').click();
+  assert.equal(input.value, originalValue);
+  dom.window.close();
+});
+
+test('Rust 返回迟到或修复位置不可信时保护当前文档', async () => {
+  const dom = setup();
+  const { document } = dom.window;
+  const input = document.getElementById('docContent');
+  let currentDoc = { id: 'one' };
+  let settle;
+  const checker = createDocumentChecker({
+    document, input, marked: dom.window.marked, katex: dom.window.katex, getDocument: () => currentDoc,
+    analyzeDocument: () => new Promise((resolve) => { settle = resolve; }),
+  });
+  checker.setEditable(true);
+  input.value = '```json\n{"a":1,}\n```';
+  document.getElementById('btnCheckDocument').click();
+  currentDoc = { id: 'two' };
+  settle({ checked_json: 0, checked_math: 0, unlocated: 0, truncated: false, diagnostics: [] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(document.getElementById('checkSummary').textContent, /重新检查/);
+  assert.equal(document.querySelectorAll('#checkResults li').length, 0);
+
+  document.getElementById('btnCheckDocument').click();
+  settle({
+    checked_json: 1, checked_math: 0, unlocated: 0, truncated: false,
+    diagnostics: [{
+      rule: 'json.syntax', severity: 'error', message: 'bad', start: 0, end: 1, line: 1,
+      fix: { start: 0, end: 1, expected: 'X', replacement: '' },
+    }],
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(document.getElementById('checkSummary').textContent, /Rust 检查不可用/);
+  assert.equal(input.value, '```json\n{"a":1,}\n```');
+  assert.equal(document.querySelectorAll('#checkResults li').length, 1);
+  dom.window.close();
+});
+
+test('Rust 检查保留 KaTeX 支持范围和未配对独立分隔符的本地提示', async () => {
+  const dom = setup();
+  const { document } = dom.window;
+  const input = document.getElementById('docContent');
+  const checker = createDocumentChecker({
+    document, input, marked: dom.window.marked, katex: dom.window.katex, getDocument: () => 'doc',
+    analyzeDocument: async () => ({ checked_json: 0, checked_math: 1, unlocated: 0, truncated: false, diagnostics: [] }),
+  });
+  checker.setEditable(true);
+  input.value = '$\\badcommand$\n\n$$';
+  document.getElementById('btnCheckDocument').click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(document.getElementById('checkResults').textContent, /公式语法或支持范围问题/);
+  assert.match(document.getElementById('checkResults').textContent, /公式分隔符未匹配/);
+  dom.window.close();
+});
+
 test('文档界面的检查修改进入现有保存流程', async () => {
   const dom = setup();
   const { window } = dom;

@@ -9,6 +9,7 @@
 
 pub mod auth_service;
 pub mod document_check;
+pub mod document_history;
 pub mod document_service;
 
 pub use auth_service::{dummy_hash, login, map_password_error, register};

@@ -96,6 +96,13 @@ button:disabled { cursor: default; opacity: .48; }
 .check-results { margin: 8px 0; padding-left: 24px; }
 .check-results li { padding: 5px 0; }
 .check-results button { margin: 4px 8px 4px 0; }
+.history-panel { max-height: 430px; overflow: auto; margin-bottom: 14px; padding: 14px 16px; border: 1px solid #b8cbb9; border-radius: 8px; background: var(--paper); }
+.history-panel h2 { font-size: 15px; }
+.history-versions { max-height: 150px; overflow: auto; padding-left: 24px; }
+.history-versions li { padding: 3px 0; }
+.history-diff { max-height: 160px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: #f3f3ed; }
+.history-insert { background: #d6ecd6; }
+.history-delete { background: #f5d7d0; text-decoration: line-through; }
 .check-diff { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .check-diff pre { max-height: 100px; overflow: auto; margin: 4px 0; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; background: #f3f3ed; }
 .warning, .form-error { background: #fff1dc; color: #744b20; }

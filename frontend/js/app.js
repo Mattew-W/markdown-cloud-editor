@@ -12,6 +12,8 @@ import { createEditor, createMathExtension, insertMathTemplate, prepareMarkdownF
 import { SyncEngine, SyncState } from './sync.js';
 import * as drafts from './drafts.js';
 import { createDocumentChecker } from './document-check.js';
+import { createHistoryPanel } from './history.js';
+import { createDocumentRuntime, renderMathFragments } from './document-runtime.js';
 
 const DOCUMENT_PAGE_SIZE = 100;
 
@@ -90,12 +92,39 @@ if (window.marked && window.markedKatex && window.katex) {
   window.marked.use(createMathExtension(window.katex));
 }
 
+const documentRuntime = createDocumentRuntime();
+let previewTimer;
+let previewRequests = [];
+function parsePreview(text) {
+  return new Promise((resolve, reject) => {
+    previewRequests.push({ resolve, reject });
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(async () => {
+      const requests = previewRequests;
+      previewRequests = [];
+      try {
+        let html;
+        try {
+          const result = await documentRuntime.render(text);
+          html = renderMathFragments(result, document, window.katex);
+        } catch {
+          html = window.marked.parse(prepareMarkdownForPreview(text));
+        }
+        requests.forEach(({ resolve: complete }) => complete(html));
+      } catch (error) {
+        requests.forEach(({ reject: fail }) => fail(error));
+      }
+    }, 80);
+  });
+}
+
 // 1. 初始化编辑器组件
 const editor = createEditor({
   titleInput: el.titleInput,
   contentInput: el.contentInput,
   previewElement: el.previewContainer,
-  parseMarkdown: window.marked && window.DOMPurify ? (text) => window.marked.parse(prepareMarkdownForPreview(text)) : null,
+  parseMarkdown: window.marked && window.DOMPurify
+    ? (window.katex ? parsePreview : (text) => window.marked.parse(prepareMarkdownForPreview(text))) : null,
   sanitizeHtml: window.marked && window.DOMPurify ? (html) => window.DOMPurify.sanitize(html) : null,
 });
 
@@ -104,6 +133,7 @@ const checker = createDocumentChecker({
   input: el.contentInput,
   marked: window.marked,
   katex: window.katex,
+  analyzeDocument: (source) => documentRuntime.analyze(source),
   getDocument: () => state.currentDoc,
   checkJson: (blocks) => apiFetch('/checks/json', {
     method: 'POST',
@@ -164,6 +194,54 @@ const syncEngine = new SyncEngine({
   },
 });
 
+let restoringDocument = null;
+const history = createHistoryPanel({
+  document,
+  getContext: () => state.currentDoc && state.token ? {
+    document: state.currentDoc,
+    token: state.token,
+    generation: state.sessionGeneration,
+  } : null,
+  request: apiFetch,
+  onAuthError: handleExpiredSession,
+  canRestore: (context) => {
+    const value = editor.getValue();
+    return !restoringDocument && state.currentDoc === context.document
+      && state.token === context.token && state.sessionGeneration === context.generation
+      && syncEngine.state === SyncState.SYNCED && syncEngine.docId === context.document.id
+      && syncEngine.baseVersion === context.document.version
+      && syncEngine.localRevision === syncEngine.ackedRevision
+      && !syncEngine.hasPending(context.document.id)
+      && value.title === syncEngine.currentTitle && value.content === syncEngine.currentContent;
+  },
+  restore: async (context, version, operationId) => {
+    const doc = context.document;
+    restoringDocument = doc;
+    updateDocumentControls();
+    try {
+      await apiFetch(`/documents/${doc.id}/history/${version}/restore`, {
+        method: 'POST', token: context.token,
+        body: { expected_version: doc.version, operation_id: operationId },
+      });
+      if (state.currentDoc !== doc || state.sessionGeneration !== context.generation) return;
+      const restored = await apiFetch(`/documents/${doc.id}`, { method: 'GET', token: context.token });
+      if (state.currentDoc !== doc || state.sessionGeneration !== context.generation) return;
+      if (!syncEngine.initSession(state.user.id, context.token, restored)) {
+        throw new Error('无法保存当前本地草稿，请重试。');
+      }
+      state.currentDoc = restored;
+      editor.setValues({ title: restored.title, content: restored.content });
+      el.docInfo.textContent = `版本: v${restored.version}`;
+      el.statChars.textContent = `${restored.content.length} 字符`;
+      el.statusText.textContent = `已恢复为版本 v${restored.version}`;
+      await loadDocumentList();
+    } finally {
+      restoringDocument = null;
+      updateDocumentControls();
+    }
+  },
+});
+
 /**
  * 下载当前内容为 Markdown 文件（SYNC.md §9.8 的兜底手段）。
  *
@@ -184,8 +262,10 @@ function downloadMarkdown() {
 }
 
 function updateDocumentControls() {
-  const editable = Boolean(state.currentDoc && state.token);
+  const hasDocument = Boolean(state.currentDoc && state.token);
+  const editable = hasDocument && state.currentDoc !== restoringDocument;
   checker.setEditable(editable);
+  history.setEditable(hasDocument);
   mathButtons.forEach((button) => { button.disabled = !editable; });
   el.titleInput.readOnly = !editable;
   el.contentInput.readOnly = !editable;
@@ -208,6 +288,7 @@ function updateDocumentControls() {
 editor.onInput(({ title, content }) => {
   if (el.contentInput.readOnly) return;
   checker.invalidate();
+  history.invalidate();
   el.statChars.textContent = `${content.length} 字符`;
   syncEngine.onInput(title, content);
 });

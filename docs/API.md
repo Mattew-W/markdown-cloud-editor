@@ -39,11 +39,17 @@
 | GET | `/health` | 200 | 运维探针，**不带** `/api/v1` 前缀 |
 | POST | `/api/v1/auth/register` | 201 | 注册并直接返回 token |
 | POST | `/api/v1/auth/login` | 200 | 登录 |
+| POST | `/api/v1/checks/json` | 200 | 检查指定 JSON 代码块 |
+| POST | `/api/v1/checks/document` | 200 | 检查文档中可识别的 JSON 代码块和公式结构 |
 | GET | `/api/v1/documents` | 200 | 列表，**不含正文** |
 | POST | `/api/v1/documents` | 201 | 创建，`version = 1` |
 | GET | `/api/v1/documents/{id}` | 200 | 单篇，含正文 |
 | PUT | `/api/v1/documents/{id}` | 200 | 更新，带乐观锁 |
 | DELETE | `/api/v1/documents/{id}` | 204 | 删除，**无响应体** |
+| GET | `/api/v1/documents/{id}/history` | 200 | 分页列出历史版本摘要 |
+| GET | `/api/v1/documents/{id}/history/{version}` | 200 | 读取指定历史版本 |
+| GET | `/api/v1/documents/{id}/history/{version}/diff` | 200 | 比较历史版本与当前正文 |
+| POST | `/api/v1/documents/{id}/history/{version}/restore` | 200 | 按期望版本恢复为新版本 |
 
 ---
 
@@ -132,6 +138,26 @@
 
 成功 `204`，**无响应体**。
 
+### 3.7 文档检查
+
+两个检查接口都需要登录，检查用户提交的内容，不持久化或执行内容。服务器限额为单次 JSON 请求体 2 MiB。
+
+`POST /api/v1/checks/json` 接收 `{"blocks":["{\"a\":1,}"]}`，数组最多 1000 项，代码块内容总和最多 262144 个 UTF-8 字节。返回的 `results` 与输入顺序一致，每项包含 `valid`、`message` 和 `fix_offset`。`fix_offset` 是可删除的末尾逗号在该代码块内的 UTF-16 偏移，未提供修复时为 `null`。
+
+`POST /api/v1/checks/document` 接收 `{"content":"..."}`，正文最多 262144 个 UTF-8 字节。它返回 `diagnostics`、`checked_json`、`checked_math`、`unlocated` 和 `truncated`。`unlocated` 表示识别到但无法可靠映射到原文的片段数量，`truncated` 表示结果达到上限。公式检查覆盖花括号、转义与环境标记的结构，公式排版和渲染器支持范围由浏览器的 KaTeX 检查。
+
+每条诊断包含 `rule`、`severity`、`message`、`start`、`end`、`line` 和 `fix`。`start` 和 `end` 是原始完整正文的 UTF-16 偏移，结束位置为开区间。`line` 从 1 开始，CRLF、CR 和 LF 各计一次换行。`fix` 为 `null` 或包含 `start`、`end`、`expected`、`replacement` 的对象。调用方应用修复前必须确认当前文档快照与 `expected` 一致。
+
+### 3.8 文档历史与恢复
+
+历史接口均需认证，文档或快照不存在及不属于当前用户统一返回 404。数据库未应用 `0002_document_history.sql` 时，历史接口返回 503，原文档读写仍可使用。
+
+`GET /documents/{id}/history` 使用 `limit` 和 `offset` 分页，默认值分别为 20 和 0。响应含 `versions`、`limit`、`offset`、`total`。每项摘要含 `version`、`title`、`created_at`，按版本降序排列。详情 `GET /documents/{id}/history/{version}` 同时返回该版本的 `content`。
+
+`GET /documents/{id}/history/{version}/diff` 返回 `from_version`、`to_version`、`from_title`、`to_title` 和 `changes`。每个差异块含 `kind` 与原样的 `text`，`kind` 为 `equal`、`delete` 或 `insert`，客户端按纯文本显示。
+
+`POST /documents/{id}/history/{version}/restore` 接收 `expected_version` 和 UUID 类型的 `operation_id`。成功返回 `id`、新 `version` 和 `updated_at`。同一操作重试须使用相同的快照版本、期望版本与操作 ID，服务端返回首次成功的结果。操作 ID 复用于不同参数返回 400，当前版本已变化时返回 409。恢复会写入一个新版本，原有历史保留。
+
 ---
 
 ## 4. 状态码语义
@@ -148,7 +174,7 @@
 | `413` | 正文 > 262144 字节，**或** JSON 请求体 > 2 MiB |
 | `429` | 触发限流。**必须**遵循 `Retry-After` |
 | `500` | 服务端内部错误 |
-| `503` | `/health` 探测到数据库不可用或必需表、列不可访问 |
+| `503` | `/health` 探测到数据库不可用或必需表、列不可访问，或历史表尚未迁移 |
 
 ### 4.1 错误响应结构
 

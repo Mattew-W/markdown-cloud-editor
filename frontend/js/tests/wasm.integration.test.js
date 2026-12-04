@@ -1,0 +1,25 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { initSync, analyze_document, check_json_blocks, render_markdown } from '../../vendor/document-wasm/document_wasm.js';
+
+initSync({ module: readFileSync(new URL('../../vendor/document-wasm/document_wasm_bg.wasm', import.meta.url)) });
+
+test('bundled Rust WASM checks JSON and reports UTF-16 fixes', () => {
+  const source = '中文😀\r\n```json\r\n{"n":1,}\r\n```';
+  const report = JSON.parse(analyze_document(source));
+  const issue = report.diagnostics.find((item) => item.rule === 'json.syntax');
+  assert.equal(report.checked_json, 1);
+  assert.ok(issue);
+  assert.equal(source.slice(issue.fix.start, issue.fix.end), ',');
+  assert.equal(issue.fix.replacement, '');
+  const results = JSON.parse(check_json_blocks(JSON.stringify(['{"n":1}', '{"n":1,}'])));
+  assert.deepEqual(results.map((item) => item.valid), [true, false]);
+});
+
+test('bundled Rust WASM provides formula fragments and preserves a text tree', () => {
+  const result = JSON.parse(render_markdown('行内 $x^2$\n\n最终 AVL 树结果\n    4\n   / \\\n  2   6'));
+  assert.equal(result.math[0].text, 'x^2');
+  assert.match(result.html, /<pre><code/);
+  assert.match(result.html, /<!--/);
+});

@@ -9,6 +9,7 @@
 //! 各子模块负责把数据库错误翻译成 [`crate::error::AppError`]，
 //! 路由层只处理业务错误，不出现 SQL 错误码。
 
+pub mod document_history_repo;
 pub mod document_repo;
 pub mod user_repo;
 pub mod users;
