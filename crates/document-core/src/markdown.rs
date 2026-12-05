@@ -19,7 +19,7 @@ pub struct MathFragment {
     pub content_start: usize,
     /// 公式正文结束字节。
     pub content_end: usize,
-    /// 未改变空白的公式正文。
+    /// 供排版使用的公式正文，已去除 Markdown 引用容器前缀。
     pub text: String,
     /// 是否以独立公式展示。
     pub display_mode: bool,
@@ -143,6 +143,10 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
             }
             event @ (Event::InlineMath(_) | Event::DisplayMath(_)) if !in_code && !in_image => {
                 let display_mode = matches!(event, Event::DisplayMath(_));
+                let text = match &event {
+                    Event::InlineMath(text) | Event::DisplayMath(text) => text.to_string(),
+                    _ => unreachable!(),
+                };
                 let width = if display_mode { 2 } else { 1 };
                 if range.end >= range.start + width * 2 {
                     let content_start = range.start + width;
@@ -152,7 +156,7 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                         end: range.end,
                         content_start,
                         content_end,
-                        text: source[content_start..content_end].to_owned(),
+                        text,
                         display_mode,
                     });
                 }
@@ -440,6 +444,39 @@ fn next_at_or_after(values: &[usize], start: usize) -> Option<usize> {
         .copied()
 }
 
+fn strip_math_quote_prefixes(source: &str, start: usize, text: &str) -> String {
+    let line_start = source[..start].rfind(['\n', '\r']).map_or(0, |at| at + 1);
+    let prefix = &source[line_start..start];
+    if !prefix
+        .bytes()
+        .all(|byte| matches!(byte, b' ' | b'\t' | b'>'))
+    {
+        return text.to_owned();
+    }
+    let depth = prefix.bytes().filter(|byte| *byte == b'>').count();
+    if depth == 0 {
+        return text.to_owned();
+    }
+    let mut output = String::with_capacity(text.len());
+    for (line_number, line) in text.split_inclusive('\n').enumerate() {
+        if line_number == 0 {
+            output.push_str(line);
+            continue;
+        }
+        let mut rest = line;
+        for _ in 0..depth {
+            let candidate = rest.trim_start_matches([' ', '\t']);
+            let Some(after_marker) = candidate.strip_prefix('>') else {
+                rest = line;
+                break;
+            };
+            rest = after_marker.strip_prefix(' ').unwrap_or(after_marker);
+        }
+        output.push_str(rest);
+    }
+    output
+}
+
 fn extra_math(
     source: &str,
     start: usize,
@@ -467,7 +504,7 @@ fn extra_math(
             end: finish,
             content_start: start + 2,
             content_end: end,
-            text: source[start + 2..end].to_owned(),
+            text: strip_math_quote_prefixes(source, start, &source[start + 2..end]),
             display_mode,
         });
     }
@@ -487,7 +524,7 @@ fn extra_math(
                 end,
                 content_start: start,
                 content_end: end,
-                text: source[start..end].to_owned(),
+                text: strip_math_quote_prefixes(source, start, &source[start..end]),
                 display_mode: true,
             });
         }
@@ -971,6 +1008,29 @@ mod tests {
                 marker < close && after < close,
                 "{source:?}: {}",
                 result.html
+            );
+        }
+    }
+
+    #[test]
+    fn blockquote_formula_text_excludes_container_markers() {
+        for source in [
+            "> $$\n> x^2\n> $$",
+            "> \\[\n> x^2\n> \\]",
+            "> > $$\n> > x^2\n> > $$",
+            "> \\begin{align}\n> x^2\n> \\end{align}",
+        ] {
+            let result = render_markdown(source);
+            assert_eq!(result.math.len(), 1, "{source:?}: {:?}", result.math);
+            assert!(
+                !result.math[0].text.contains('>'),
+                "{source:?}: {:?}",
+                result.math[0]
+            );
+            assert!(
+                result.math[0].text.contains("x^2"),
+                "{source:?}: {:?}",
+                result.math[0]
             );
         }
     }

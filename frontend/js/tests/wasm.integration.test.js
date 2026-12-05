@@ -30,3 +30,11 @@ test('bundled Rust WASM preserves automatic URL and email links', () => {
   assert.match(result.html, /href="http:\/\/www\.example\.com"/);
   assert.match(result.html, /href="mailto:mail@example\.com"/);
 });
+
+test('bundled Rust WASM removes blockquote prefixes from multiline math', () => {
+  for (const source of ['> $$\n> x^2\n> $$', '> \\[\n> x^2\n> \\]']) {
+    const result = JSON.parse(render_markdown(source));
+    assert.equal(result.math.length, 1);
+    assert.equal(result.math[0].text.trim(), 'x^2');
+  }
+});
