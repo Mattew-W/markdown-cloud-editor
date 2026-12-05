@@ -60,3 +60,9 @@ test('bundled Rust WASM keeps backticks inside formulas while protecting code sp
   assert.equal(result.math[0].text, '\\text{use `x`}');
   assert.match(result.html, /<code>/);
 });
+
+test('bundled Rust WASM preserves directory trees with labeled branches', () => {
+  const result = JSON.parse(render_markdown('src\n├── api\n└── web'));
+  assert.match(result.html, /<pre><code/);
+  assert.match(result.html, /├── api\n└── web/);
+});

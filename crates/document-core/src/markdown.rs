@@ -719,7 +719,13 @@ fn lines(source: &str) -> Vec<Line<'_>> {
     result
 }
 
-fn diagram_line(line: &str, root: bool) -> Option<bool> {
+enum DiagramLine {
+    Node,
+    Branch,
+    BranchNode,
+}
+
+fn diagram_line(line: &str, root: bool) -> Option<DiagramLine> {
     let trimmed = line.trim();
     if trimmed.is_empty() {
         return None;
@@ -730,14 +736,14 @@ fn diagram_line(line: &str, root: bool) -> Option<bool> {
         .all(|ch| branch_chars.contains(ch) || "+-".contains(ch) || ch.is_whitespace())
         && trimmed.chars().any(|ch| branch_chars.contains(ch))
     {
-        return Some(false);
+        return Some(DiagramLine::Branch);
     }
     let prefix = line.trim_start_matches([' ', '\t', '│', '|']);
     if prefix.starts_with(['├', '└', '┌', '┐']) {
         let rest = &prefix[prefix.chars().next()?.len_utf8()..];
         let edge = rest.trim_start_matches(['─', '-']);
         if edge.len() < rest.len() && !edge.trim().is_empty() {
-            return Some(false);
+            return Some(DiagramLine::BranchNode);
         }
     }
     let content = line.trim_start_matches([' ', '\t']);
@@ -758,7 +764,7 @@ fn diagram_line(line: &str, root: bool) -> Option<bool> {
                 .chars()
                 .all(|ch| ch.is_ascii_alphanumeric() || "_.-".contains(ch)))
     {
-        Some(true)
+        Some(DiagramLine::Node)
     } else {
         None
     }
@@ -832,11 +838,14 @@ fn tree_edits(source: &str, blocked: &[bool]) -> Vec<Edit> {
             if kind.is_none() && !rows[end].text.trim().is_empty() {
                 break;
             }
-            if let Some(node) = kind {
-                if node {
-                    nodes += 1;
-                } else {
-                    branches += 1;
+            if let Some(kind) = kind {
+                match kind {
+                    DiagramLine::Node => nodes += 1,
+                    DiagramLine::Branch => branches += 1,
+                    DiagramLine::BranchNode => {
+                        nodes += 1;
+                        branches += 1;
+                    }
                 }
                 last = end + 1;
             }
@@ -922,6 +931,19 @@ mod tests {
         assert!(result.html.contains("<pre><code class=\"language-text\">"));
         assert!(result.html.contains("        4 (BF = -1)\n       / \\\n"));
         assert!(result.html.contains("<p>最终 AVL 树结果</p>"));
+    }
+
+    #[test]
+    fn labeled_directory_branches_count_as_nodes_and_connectors() {
+        let source = "src\n├── api\n└── web";
+        let result = render_markdown(source);
+        assert!(result.html.contains("<pre><code"), "{}", result.html);
+        assert!(result.html.contains("├── api\n└── web"), "{}", result.html);
+        assert!(
+            !render_markdown("a normal sentence\nnext sentence")
+                .html
+                .contains("<pre>")
+        );
     }
 
     #[test]
