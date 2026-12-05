@@ -74,3 +74,11 @@ test('bundled Rust WASM retains dollar signs in automatic link destinations', ()
     assert.match(result.html, /href="https:\/\/example\.com\/search\?q=\$x\$"/);
   }
 });
+
+test('bundled Rust WASM preserves angle brackets inside formulas', () => {
+  for (const source of ['$x<y>z$', '\\[x<y>z\\]']) {
+    const result = JSON.parse(render_markdown(source));
+    assert.equal(result.math.length, 1);
+    assert.equal(result.math[0].text, 'x<y>z');
+  }
+});

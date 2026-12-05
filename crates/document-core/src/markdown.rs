@@ -146,11 +146,7 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                 }
                 eligible[range].fill(true);
             }
-            Event::Code(_) => blocked.push(range),
-            Event::InlineHtml(_) => {
-                blocked.push(range.clone());
-                hard_blocked.push(range);
-            }
+            Event::Code(_) | Event::InlineHtml(_) => blocked.push(range),
             Event::Html(_) => {
                 tree_blocked.push(range.clone());
                 blocked.push(range.clone());
@@ -1173,6 +1169,18 @@ mod tests {
         let result = render_markdown("`$x$` and `\\[x\\]`");
         assert!(result.math.is_empty());
         assert_eq!(result.html.matches("<code>").count(), 2);
+    }
+
+    #[test]
+    fn inline_html_inside_formulas_does_not_block_math() {
+        for source in ["$x<y>z$", "\\[x<y>z\\]"] {
+            let result = render_markdown(source);
+            assert_eq!(result.math.len(), 1, "{source:?}: {:?}", result.math);
+            assert_eq!(result.math[0].text, "x<y>z");
+        }
+        let result = render_markdown("<span title=\"$x$\">outside</span> and $y$");
+        assert_eq!(result.math.len(), 1);
+        assert_eq!(result.math[0].text, "y");
     }
 
     #[test]
