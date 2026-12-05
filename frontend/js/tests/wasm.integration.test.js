@@ -53,3 +53,10 @@ test('bundled Rust WASM handles single-dollar blocks and indented formula contin
     assert.doesNotMatch(result.html, /<pre>/);
   }
 });
+
+test('bundled Rust WASM keeps backticks inside formulas while protecting code spans', () => {
+  const result = JSON.parse(render_markdown('$\\text{use `x`}$ and `\\[x\\]`'));
+  assert.equal(result.math.length, 1);
+  assert.equal(result.math[0].text, '\\text{use `x`}');
+  assert.match(result.html, /<code>/);
+});

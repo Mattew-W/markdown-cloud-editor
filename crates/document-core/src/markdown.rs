@@ -136,7 +136,8 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                 }
                 eligible[range].fill(true);
             }
-            Event::Code(_) | Event::InlineHtml(_) => {
+            Event::Code(_) => blocked.push(range),
+            Event::InlineHtml(_) => {
                 blocked.push(range.clone());
                 hard_blocked.push(range);
             }
@@ -197,9 +198,9 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
         if ch == '$' && eligible[index] && !math_index.escaped[index] {
             let double = source.as_bytes().get(index + 1) == Some(&b'$');
             let width = if double { 2 } else { 1 };
-            let single_block = !double && is_standalone_dollar(source, index) && {
+            let single_block = !double && {
                 let rest = source[index + 1..].trim_start_matches([' ', '\t']);
-                rest.starts_with(['\r', '\n'])
+                rest.starts_with(['\r', '\n']) && is_standalone_dollar(source, index)
             };
             let display_mode = double || single_block;
             let candidates = if double {
@@ -207,15 +208,10 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
             } else {
                 &math_index.dollars
             };
-            let barriers = if display_mode {
-                &hard_prefix
-            } else {
-                &blocked_prefix
-            };
             if let Some(end) = next_at_or_after(candidates, index + width)
                 && end > index + width
                 && end - index < 16_384
-                && barriers[end + width] == barriers[index]
+                && hard_prefix[end + width] == hard_prefix[index]
                 && (!single_block || is_standalone_dollar(source, end))
                 && (display_mode
                     || !next_at_or_after(&math_index.newlines, index)
@@ -245,9 +241,7 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
             index += ch.len_utf8();
             continue;
         }
-        if let Some(fragment) =
-            extra_math(source, index, &blocked_prefix, &hard_prefix, &math_index)
-        {
+        if let Some(fragment) = extra_math(source, index, &hard_prefix, &math_index) {
             index = fragment.end;
             math.push(fragment);
         } else {
@@ -517,6 +511,9 @@ fn is_standalone_dollar(source: &str, position: usize) -> bool {
 }
 
 fn strip_math_quote_prefixes(source: &str, start: usize, text: &str) -> String {
+    if !text.contains('\n') {
+        return text.to_owned();
+    }
     let line_start = source[..start].rfind(['\n', '\r']).map_or(0, |at| at + 1);
     let prefix = &source[line_start..start];
     if !prefix
@@ -552,7 +549,6 @@ fn strip_math_quote_prefixes(source: &str, start: usize, text: &str) -> String {
 fn extra_math(
     source: &str,
     start: usize,
-    blocked: &[usize],
     hard_blocked: &[usize],
     index: &MathIndex,
 ) -> Option<MathFragment> {
@@ -569,8 +565,7 @@ fn extra_math(
             return None;
         }
         let finish = end + 2;
-        let barriers = if display_mode { hard_blocked } else { blocked };
-        if barriers[finish] != barriers[start] {
+        if hard_blocked[finish] != hard_blocked[start] {
             return None;
         }
         return Some(MathFragment {
@@ -1012,6 +1007,8 @@ mod tests {
                 .windows(2)
                 .all(|pair| pair[0].end <= pair[1].start)
         );
+        let padded = "$ x $ ".repeat(10_000);
+        assert_eq!(render_markdown(&padded).math.len(), 10_000);
     }
 
     #[test]
@@ -1066,6 +1063,19 @@ mod tests {
         }
         let source = "`$x$`\n\n```text\n$\nx\n$\n```";
         assert!(render_markdown(source).math.is_empty());
+    }
+
+    #[test]
+    fn backticks_inside_formulas_do_not_become_markdown_code() {
+        for source in ["$\\text{use `x`}$", "\\[\\text{use `x`}\\]"] {
+            let result = render_markdown(source);
+            assert_eq!(result.math.len(), 1, "{source:?}: {:?}", result.math);
+            assert_eq!(result.math[0].text, "\\text{use `x`}");
+            assert!(!result.html.contains("<code>"), "{}", result.html);
+        }
+        let result = render_markdown("`$x$` and `\\[x\\]`");
+        assert!(result.math.is_empty());
+        assert_eq!(result.html.matches("<code>").count(), 2);
     }
 
     #[test]
