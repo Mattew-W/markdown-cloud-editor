@@ -23,3 +23,10 @@ test('bundled Rust WASM provides formula fragments and preserves a text tree', (
   assert.match(result.html, /<pre><code/);
   assert.match(result.html, /<!--/);
 });
+
+test('bundled Rust WASM preserves automatic URL and email links', () => {
+  const result = JSON.parse(render_markdown('Visit https://example.com, www.example.com and mail@example.com.'));
+  assert.match(result.html, /href="https:\/\/example\.com"/);
+  assert.match(result.html, /href="http:\/\/www\.example\.com"/);
+  assert.match(result.html, /href="mailto:mail@example\.com"/);
+});

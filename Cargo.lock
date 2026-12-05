@@ -624,6 +624,7 @@ dependencies = [
 name = "document-core"
 version = "0.1.0"
 dependencies = [
+ "linkify",
  "pulldown-cmark",
  "serde",
  "serde_json",
@@ -1220,6 +1221,15 @@ checksum = "2e99fb7a497b1e3339bc746195567ed8d3e24945ecd636e3619d20b9de9e9149"
 dependencies = [
  "pkg-config",
  "vcpkg",
+]
+
+[[package]]
+name = "linkify"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dfa36d52c581e9ec783a7ce2a5e0143da6237be5811a0b3153fedfdbe9f780"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]

@@ -4,7 +4,8 @@
 
 use std::{collections::BTreeSet, ops::Range};
 
-use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd, html};
+use linkify::{LinkFinder, LinkKind};
+use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd, html};
 use serde::Serialize;
 
 /// 待由浏览器中的 KaTeX 渲染的公式及其原文位置。
@@ -248,7 +249,10 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
     }
     prepared.push_str(&source[cursor..]);
     let mut result = String::new();
-    html::push_html(&mut result, Parser::new_ext(&prepared, options()));
+    html::push_html(
+        &mut result,
+        linkify_events(Parser::new_ext(&prepared, options())).into_iter(),
+    );
     MarkdownRender {
         html: result,
         math,
@@ -256,6 +260,89 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
         unlocated_json,
         marker_prefix,
     }
+}
+
+fn linkify_events<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>> {
+    let mut finder = LinkFinder::new();
+    finder.url_must_have_scheme(false);
+    let mut output = Vec::new();
+    let mut link_depth = 0_usize;
+    let mut image_depth = 0_usize;
+    let mut in_code = false;
+    let mut in_html_link = false;
+    for event in events {
+        match &event {
+            Event::Start(Tag::Link { .. }) => link_depth += 1,
+            Event::End(TagEnd::Link) => link_depth = link_depth.saturating_sub(1),
+            Event::Start(Tag::Image { .. }) => image_depth += 1,
+            Event::End(TagEnd::Image) => image_depth = image_depth.saturating_sub(1),
+            Event::Start(Tag::CodeBlock(_)) => in_code = true,
+            Event::End(TagEnd::CodeBlock) => in_code = false,
+            Event::InlineHtml(value) => {
+                let tag = value.trim_start().to_ascii_lowercase();
+                if tag.starts_with("<a ") || tag.starts_with("<a>") {
+                    in_html_link = true;
+                } else if tag.starts_with("</a") {
+                    in_html_link = false;
+                }
+            }
+            _ => {}
+        }
+        if let Event::Text(value) = &event
+            && link_depth == 0
+            && image_depth == 0
+            && !in_code
+            && !in_html_link
+        {
+            let mut cursor = 0;
+            for link in finder.links(value) {
+                let text = link.as_str();
+                let destination = match link.kind() {
+                    LinkKind::Email => format!("mailto:{text}"),
+                    LinkKind::Url
+                        if text
+                            .get(..7)
+                            .is_some_and(|head| head.eq_ignore_ascii_case("http://"))
+                            || text
+                                .get(..8)
+                                .is_some_and(|head| head.eq_ignore_ascii_case("https://")) =>
+                    {
+                        text.to_owned()
+                    }
+                    LinkKind::Url
+                        if text
+                            .get(..4)
+                            .is_some_and(|head| head.eq_ignore_ascii_case("www.")) =>
+                    {
+                        format!("http://{text}")
+                    }
+                    _ => continue,
+                };
+                if cursor < link.start() {
+                    output.push(Event::Text(CowStr::from(
+                        value[cursor..link.start()].to_owned(),
+                    )));
+                }
+                output.push(Event::Start(Tag::Link {
+                    link_type: LinkType::Autolink,
+                    dest_url: destination.into(),
+                    title: CowStr::from(""),
+                    id: CowStr::from(""),
+                }));
+                output.push(Event::Text(CowStr::from(text.to_owned())));
+                output.push(Event::End(TagEnd::Link));
+                cursor = link.end();
+            }
+            if cursor > 0 {
+                if cursor < value.len() {
+                    output.push(Event::Text(CowStr::from(value[cursor..].to_owned())));
+                }
+                continue;
+            }
+        }
+        output.push(event);
+    }
+    output
 }
 
 const ENVIRONMENTS: &[&str] = &[
@@ -679,6 +766,48 @@ fn tree_edits(source: &str, blocked: &[bool]) -> Vec<Edit> {
 #[cfg(test)]
 mod tests {
     use super::render_markdown;
+
+    #[test]
+    fn automatic_links_preserve_markdown_context() {
+        let source = "Visit https://example.com, www.example.com and mail@example.com.\n\n\
+                      `[https://code.example]` [https://linked.example](https://target.example)\n\n\
+                      <a href=\"https://target.example\">https://inside.example</a>";
+        let result = render_markdown(source);
+        assert!(
+            result.html.contains("href=\"https://example.com\""),
+            "{}",
+            result.html
+        );
+        assert!(
+            result.html.contains("href=\"http://www.example.com\""),
+            "{}",
+            result.html
+        );
+        assert!(
+            result.html.contains("href=\"mailto:mail@example.com\""),
+            "{}",
+            result.html
+        );
+        assert!(
+            result.html.contains("<code>[https://code.example]</code>"),
+            "{}",
+            result.html
+        );
+        assert_eq!(
+            result
+                .html
+                .matches("href=\"https://target.example\"")
+                .count(),
+            2,
+            "{}",
+            result.html
+        );
+        assert!(
+            !result.html.contains("href=\"https://inside.example\""),
+            "{}",
+            result.html
+        );
+    }
 
     #[test]
     fn ascii_tree_is_a_code_block_with_source_unchanged() {

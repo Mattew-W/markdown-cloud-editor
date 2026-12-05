@@ -216,6 +216,8 @@ const history = createHistoryPanel({
   },
   restore: async (context, version, operationId) => {
     const doc = context.document;
+    const original = editor.getValue();
+    const originalRevision = syncEngine.localRevision;
     restoringDocument = doc;
     updateDocumentControls();
     try {
@@ -226,6 +228,10 @@ const history = createHistoryPanel({
       if (state.currentDoc !== doc || state.sessionGeneration !== context.generation) return;
       const restored = await apiFetch(`/documents/${doc.id}`, { method: 'GET', token: context.token });
       if (state.currentDoc !== doc || state.sessionGeneration !== context.generation) return;
+      const current = editor.getValue();
+      if (syncEngine.localRevision !== originalRevision || current.title !== original.title || current.content !== original.content) {
+        throw new Error('当前内容已变化，请保留本地内容并重新检查云端版本。');
+      }
       if (!syncEngine.initSession(state.user.id, context.token, restored)) {
         throw new Error('无法保存当前本地草稿，请重试。');
       }
@@ -271,6 +277,8 @@ function updateDocumentControls() {
   el.contentInput.readOnly = !editable;
   el.btnSaveNow.disabled = !editable;
   el.btnDeleteDoc.disabled = !editable;
+  el.btnRestoreDraft.disabled = !editable;
+  el.btnDiscardDraft.disabled = !editable;
   el.btnDownloadMarkdown.disabled = !state.currentDoc;
   el.contentInput.placeholder = state.currentDoc ? '在这里写下 Markdown…' : '新建或选择一篇文档，开始写作。';
   if (!state.currentDoc) {
@@ -639,6 +647,7 @@ el.btnConflictOverwrite.addEventListener('click', async () => {
 });
 
 el.btnRestoreDraft.addEventListener('click', () => {
+  if (state.currentDoc === restoringDocument) return;
   if (state.pendingDraft) {
     const conflict = drafts.classifyRestore(state.pendingDraft, state.currentDoc) === 'conflict';
     if (conflict) syncEngine.setState(SyncState.CONFLICT);
@@ -659,6 +668,7 @@ el.btnRestoreDraft.addEventListener('click', () => {
 });
 
 el.btnDiscardDraft.addEventListener('click', () => {
+  if (state.currentDoc === restoringDocument) return;
   if (state.pendingDraft && state.user && state.currentDoc) {
     // 字段名对齐 drafts.js 的 snake_case 落盘格式。
     const sessionId = state.pendingDraft.edit_session_id;
