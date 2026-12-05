@@ -44,3 +44,12 @@ test('bundled Rust WASM renders space-padded formulas and preserves code', () =>
   assert.deepEqual(result.math.map((item) => item.text.trim()), ['x^2', '\\frac{1}{2}']);
   assert.match(result.html, /<code>\$ z \$<\/code>/);
 });
+
+test('bundled Rust WASM handles single-dollar blocks and indented formula continuations', () => {
+  for (const source of ['$\nx^2\n$', '\\[\n\\frac{1}{2}\n\n    + x\n\\]']) {
+    const result = JSON.parse(render_markdown(source));
+    assert.equal(result.math.length, 1);
+    assert.equal(result.math[0].display_mode, true);
+    assert.doesNotMatch(result.html, /<pre>/);
+  }
+});

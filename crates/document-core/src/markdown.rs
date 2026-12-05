@@ -69,6 +69,7 @@ fn options() -> Options {
 pub fn render_markdown(source: &str) -> MarkdownRender {
     let mut eligible = vec![false; source.len()];
     let mut blocked: Vec<Range<usize>> = Vec::new();
+    let mut hard_blocked: Vec<Range<usize>> = Vec::new();
     let mut tree_blocked: Vec<Range<usize>> = Vec::new();
     let mut math = Vec::new();
     let mut json_blocks = Vec::new();
@@ -81,7 +82,8 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
         match event {
             Event::Start(Tag::Image { .. }) => {
                 in_image = true;
-                blocked.push(range);
+                blocked.push(range.clone());
+                hard_blocked.push(range);
             }
             Event::End(TagEnd::Image) => in_image = false,
             Event::Start(Tag::CodeBlock(kind)) => {
@@ -89,6 +91,7 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                 blocked.push(range.clone());
                 if matches!(kind, CodeBlockKind::Fenced(_)) {
                     tree_blocked.push(range.clone());
+                    hard_blocked.push(range.clone());
                 }
                 if matches!(&kind, CodeBlockKind::Fenced(lang) if lang.split_whitespace().next().is_some_and(|word| word.eq_ignore_ascii_case("json")))
                 {
@@ -133,10 +136,14 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                 }
                 eligible[range].fill(true);
             }
-            Event::Code(_) | Event::InlineHtml(_) => blocked.push(range),
+            Event::Code(_) | Event::InlineHtml(_) => {
+                blocked.push(range.clone());
+                hard_blocked.push(range);
+            }
             Event::Html(_) => {
                 tree_blocked.push(range.clone());
-                blocked.push(range);
+                blocked.push(range.clone());
+                hard_blocked.push(range);
             }
             _ => {}
         }
@@ -152,6 +159,17 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
     for index in 0..source.len() {
         depth += blocked_delta[index];
         blocked_prefix[index + 1] = blocked_prefix[index] + usize::from(depth > 0);
+    }
+    let mut hard_delta = vec![0_i32; source.len() + 1];
+    for range in &hard_blocked {
+        hard_delta[range.start] += 1;
+        hard_delta[range.end] -= 1;
+    }
+    let mut hard_prefix = vec![0_usize; source.len() + 1];
+    depth = 0;
+    for index in 0..source.len() {
+        depth += hard_delta[index];
+        hard_prefix[index + 1] = hard_prefix[index] + usize::from(depth > 0);
     }
     let mut tree_protected = vec![false; source.len() + 1];
     for range in tree_blocked {
@@ -177,17 +195,28 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
             .next()
             .expect("index is a character boundary");
         if ch == '$' && eligible[index] && !math_index.escaped[index] {
-            let display_mode = source.as_bytes().get(index + 1) == Some(&b'$');
-            let width = if display_mode { 2 } else { 1 };
-            let candidates = if display_mode {
+            let double = source.as_bytes().get(index + 1) == Some(&b'$');
+            let width = if double { 2 } else { 1 };
+            let single_block = !double && is_standalone_dollar(source, index) && {
+                let rest = source[index + 1..].trim_start_matches([' ', '\t']);
+                rest.starts_with(['\r', '\n'])
+            };
+            let display_mode = double || single_block;
+            let candidates = if double {
                 &math_index.double_dollars
             } else {
                 &math_index.dollars
             };
+            let barriers = if display_mode {
+                &hard_prefix
+            } else {
+                &blocked_prefix
+            };
             if let Some(end) = next_at_or_after(candidates, index + width)
                 && end > index + width
                 && end - index < 16_384
-                && blocked_prefix[end + width] == blocked_prefix[index]
+                && barriers[end + width] == barriers[index]
+                && (!single_block || is_standalone_dollar(source, end))
                 && (display_mode
                     || !next_at_or_after(&math_index.newlines, index)
                         .is_some_and(|newline| newline < end))
@@ -203,7 +232,7 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                 index = end + width;
                 continue;
             }
-            if display_mode {
+            if double {
                 index += width;
                 continue;
             }
@@ -216,7 +245,9 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
             index += ch.len_utf8();
             continue;
         }
-        if let Some(fragment) = extra_math(source, index, &blocked_prefix, &math_index) {
+        if let Some(fragment) =
+            extra_math(source, index, &blocked_prefix, &hard_prefix, &math_index)
+        {
             index = fragment.end;
             math.push(fragment);
         } else {
@@ -472,6 +503,19 @@ fn next_at_or_after(values: &[usize], start: usize) -> Option<usize> {
         .copied()
 }
 
+fn is_standalone_dollar(source: &str, position: usize) -> bool {
+    let start = source[..position]
+        .rfind(['\n', '\r'])
+        .map_or(0, |at| at + 1);
+    let end = source[position + 1..]
+        .find(['\n', '\r'])
+        .map_or(source.len(), |at| position + 1 + at);
+    source[start..position]
+        .bytes()
+        .all(|byte| matches!(byte, b' ' | b'\t' | b'>'))
+        && source[position + 1..end].trim().is_empty()
+}
+
 fn strip_math_quote_prefixes(source: &str, start: usize, text: &str) -> String {
     let line_start = source[..start].rfind(['\n', '\r']).map_or(0, |at| at + 1);
     let prefix = &source[line_start..start];
@@ -509,6 +553,7 @@ fn extra_math(
     source: &str,
     start: usize,
     blocked: &[usize],
+    hard_blocked: &[usize],
     index: &MathIndex,
 ) -> Option<MathFragment> {
     let rest = &source[start..];
@@ -524,7 +569,8 @@ fn extra_math(
             return None;
         }
         let finish = end + 2;
-        if blocked[finish] != blocked[start] {
+        let barriers = if display_mode { hard_blocked } else { blocked };
+        if barriers[finish] != barriers[start] {
             return None;
         }
         return Some(MathFragment {
@@ -544,7 +590,7 @@ fn extra_math(
             let closing_start =
                 next_at_or_after(&index.environments[environment], start + 8 + name.len())?;
             let end = closing_start + 6 + name.len();
-            if blocked[end] != blocked[start] {
+            if hard_blocked[end] != hard_blocked[start] {
                 return None;
             }
             return Some(MathFragment {
@@ -999,6 +1045,27 @@ mod tests {
             "{}",
             result.html
         );
+    }
+
+    #[test]
+    fn display_formulas_accept_indented_continuations_and_single_dollar_blocks() {
+        for source in [
+            "\\[\n\\frac{1}{2}\n\n    + x\n\\]",
+            "$$\n\\frac{1}{2}\n\n    + x\n$$",
+            "$\nx^2\n$",
+            "> $\n> x^2\n> $",
+        ] {
+            let result = render_markdown(source);
+            assert_eq!(result.math.len(), 1, "{source:?}: {:?}", result.math);
+            assert!(result.math[0].display_mode, "{source:?}: {:?}", result.math);
+            assert!(
+                !result.html.contains("<pre>"),
+                "{source:?}: {}",
+                result.html
+            );
+        }
+        let source = "`$x$`\n\n```text\n$\nx\n$\n```";
+        assert!(render_markdown(source).math.is_empty());
     }
 
     #[test]
