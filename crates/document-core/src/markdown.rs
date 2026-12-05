@@ -77,9 +77,19 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
     let mut code_state: Option<CodeState> = None;
     let mut in_code = false;
     let mut in_image = false;
+    let mut in_autolink = false;
 
     for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
         match event {
+            Event::Start(Tag::Link {
+                link_type: LinkType::Autolink | LinkType::Email,
+                ..
+            }) => {
+                in_autolink = true;
+                blocked.push(range.clone());
+                hard_blocked.push(range);
+            }
+            Event::End(TagEnd::Link) if in_autolink => in_autolink = false,
             Event::Start(Tag::Image { .. }) => {
                 in_image = true;
                 blocked.push(range.clone());
@@ -130,7 +140,7 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                     }
                 }
             }
-            Event::Text(_) if !in_code && !in_image => {
+            Event::Text(_) if !in_code && !in_image && !in_autolink => {
                 if range.start > 0 && source.as_bytes()[range.start - 1] == b'\\' {
                     eligible[range.start - 1] = true;
                 }
@@ -189,8 +199,37 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
     math_index.double_dollars.retain(|&position| {
         eligible[position] && blocked_prefix[position + 1] == blocked_prefix[position]
     });
+    let mut autolink_ends = vec![0_usize; source.len()];
+    if source.contains('$') {
+        let mut finder = LinkFinder::new();
+        finder.url_must_have_scheme(false);
+        for link in finder.links(source) {
+            let text = link.as_str();
+            let supported = match link.kind() {
+                LinkKind::Email => true,
+                LinkKind::Url => {
+                    text.get(..7)
+                        .is_some_and(|head| head.eq_ignore_ascii_case("http://"))
+                        || text
+                            .get(..8)
+                            .is_some_and(|head| head.eq_ignore_ascii_case("https://"))
+                        || text
+                            .get(..4)
+                            .is_some_and(|head| head.eq_ignore_ascii_case("www."))
+                }
+                _ => false,
+            };
+            if supported && text.contains('$') && eligible[link.start()] {
+                autolink_ends[link.start()] = link.end();
+            }
+        }
+    }
     let mut index = 0;
     while index < source.len() {
+        if autolink_ends[index] > index {
+            index = autolink_ends[index];
+            continue;
+        }
         let ch = source[index..]
             .chars()
             .next()
@@ -314,7 +353,8 @@ fn linkify_events<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>>
     let mut image_depth = 0_usize;
     let mut in_code = false;
     let mut in_html_link = false;
-    for event in events {
+    let mut events = events.peekable();
+    while let Some(event) = events.next() {
         match &event {
             Event::Start(Tag::Link { .. }) => link_depth += 1,
             Event::End(TagEnd::Link) => link_depth = link_depth.saturating_sub(1),
@@ -338,8 +378,14 @@ fn linkify_events<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>>
             && !in_code
             && !in_html_link
         {
+            let mut value = value.to_string();
+            while matches!(events.peek(), Some(Event::Text(_))) {
+                if let Some(Event::Text(next)) = events.next() {
+                    value.push_str(&next);
+                }
+            }
             let mut cursor = 0;
-            for link in finder.links(value) {
+            for link in finder.links(&value) {
                 let text = link.as_str();
                 let destination = match link.kind() {
                     LinkKind::Email => format!("mailto:{text}"),
@@ -377,12 +423,10 @@ fn linkify_events<'a>(events: impl Iterator<Item = Event<'a>>) -> Vec<Event<'a>>
                 output.push(Event::End(TagEnd::Link));
                 cursor = link.end();
             }
-            if cursor > 0 {
-                if cursor < value.len() {
-                    output.push(Event::Text(CowStr::from(value[cursor..].to_owned())));
-                }
-                continue;
+            if cursor < value.len() {
+                output.push(Event::Text(CowStr::from(value[cursor..].to_owned())));
             }
+            continue;
         }
         output.push(event);
     }
@@ -921,6 +965,37 @@ mod tests {
             !result.html.contains("href=\"https://inside.example\""),
             "{}",
             result.html
+        );
+    }
+
+    #[test]
+    fn autolink_destinations_are_not_parsed_as_math() {
+        let source = "<https://example.com/search?q=$x$> and <user+math@example.com> and $x$";
+        let result = render_markdown(source);
+        assert_eq!(result.math.len(), 1, "{:?}", result.math);
+        assert_eq!(result.math[0].text, "x");
+        assert!(
+            result
+                .html
+                .contains("href=\"https://example.com/search?q=$x$\""),
+            "{}",
+            result.html
+        );
+        assert!(
+            result
+                .html
+                .contains("href=\"mailto:user+math@example.com\""),
+            "{}",
+            result.html
+        );
+        let bare = render_markdown("https://example.com/search?q=$x$ and $y$");
+        assert_eq!(bare.math.len(), 1, "{:?}", bare.math);
+        assert_eq!(bare.math[0].text, "y");
+        assert!(
+            bare.html
+                .contains("href=\"https://example.com/search?q=$x$\""),
+            "{}",
+            bare.html
         );
     }
 

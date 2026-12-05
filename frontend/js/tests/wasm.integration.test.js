@@ -66,3 +66,11 @@ test('bundled Rust WASM preserves directory trees with labeled branches', () => 
   assert.match(result.html, /<pre><code/);
   assert.match(result.html, /├── api\n└── web/);
 });
+
+test('bundled Rust WASM retains dollar signs in automatic link destinations', () => {
+  for (const source of ['<https://example.com/search?q=$x$>', 'https://example.com/search?q=$x$']) {
+    const result = JSON.parse(render_markdown(source));
+    assert.equal(result.math.length, 0);
+    assert.match(result.html, /href="https:\/\/example\.com\/search\?q=\$x\$"/);
+  }
+});
