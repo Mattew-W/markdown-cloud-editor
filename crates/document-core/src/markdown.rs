@@ -61,10 +61,7 @@ struct CodeState {
 }
 
 fn options() -> Options {
-    Options::ENABLE_TABLES
-        | Options::ENABLE_STRIKETHROUGH
-        | Options::ENABLE_TASKLISTS
-        | Options::ENABLE_MATH
+    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
 }
 
 /// 解析 Markdown，并返回待净化的 HTML、公式和 JSON 代码块位置。
@@ -141,26 +138,6 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
                 tree_blocked.push(range.clone());
                 blocked.push(range);
             }
-            event @ (Event::InlineMath(_) | Event::DisplayMath(_)) if !in_code && !in_image => {
-                let display_mode = matches!(event, Event::DisplayMath(_));
-                let text = match &event {
-                    Event::InlineMath(text) | Event::DisplayMath(text) => text.to_string(),
-                    _ => unreachable!(),
-                };
-                let width = if display_mode { 2 } else { 1 };
-                if range.end >= range.start + width * 2 {
-                    let content_start = range.start + width;
-                    let content_end = range.end - width;
-                    math.push(MathFragment {
-                        start: range.start,
-                        end: range.end,
-                        content_start,
-                        content_end,
-                        text,
-                        display_mode,
-                    });
-                }
-            }
             _ => {}
         }
     }
@@ -186,13 +163,51 @@ pub fn render_markdown(source: &str) -> MarkdownRender {
         eligible[edit.range.clone()].fill(false);
         tree_mask[edit.range.clone()].fill(true);
     }
-    let math_index = MathIndex::new(source);
+    let mut math_index = MathIndex::new(source);
+    math_index.dollars.retain(|&position| {
+        eligible[position] && blocked_prefix[position + 1] == blocked_prefix[position]
+    });
+    math_index.double_dollars.retain(|&position| {
+        eligible[position] && blocked_prefix[position + 1] == blocked_prefix[position]
+    });
     let mut index = 0;
     while index < source.len() {
         let ch = source[index..]
             .chars()
             .next()
             .expect("index is a character boundary");
+        if ch == '$' && eligible[index] && !math_index.escaped[index] {
+            let display_mode = source.as_bytes().get(index + 1) == Some(&b'$');
+            let width = if display_mode { 2 } else { 1 };
+            let candidates = if display_mode {
+                &math_index.double_dollars
+            } else {
+                &math_index.dollars
+            };
+            if let Some(end) = next_at_or_after(candidates, index + width)
+                && end > index + width
+                && end - index < 16_384
+                && blocked_prefix[end + width] == blocked_prefix[index]
+                && (display_mode
+                    || !next_at_or_after(&math_index.newlines, index)
+                        .is_some_and(|newline| newline < end))
+            {
+                math.push(MathFragment {
+                    start: index,
+                    end: end + width,
+                    content_start: index + width,
+                    content_end: end,
+                    text: strip_math_quote_prefixes(source, index, &source[index + width..end]),
+                    display_mode,
+                });
+                index = end + width;
+                continue;
+            }
+            if display_mode {
+                index += width;
+                continue;
+            }
+        }
         if ch != '\\'
             || !eligible[index]
             || math_index.escaped[index]
@@ -366,6 +381,8 @@ const ENVIRONMENTS: &[&str] = &[
 
 struct MathIndex {
     escaped: Vec<bool>,
+    dollars: Vec<usize>,
+    double_dollars: Vec<usize>,
     parens: Vec<usize>,
     brackets: Vec<usize>,
     square_ends: Vec<usize>,
@@ -387,6 +404,8 @@ impl MathIndex {
                 backslashes = 0;
             }
         }
+        let mut dollars = Vec::new();
+        let mut double_dollars = Vec::new();
         let mut parens = Vec::new();
         let mut brackets = Vec::new();
         let mut square_ends = Vec::new();
@@ -395,6 +414,13 @@ impl MathIndex {
         let mut stack = Vec::new();
         for (index, &byte) in bytes.iter().enumerate() {
             match byte {
+                b'$' if !escaped[index] => {
+                    if bytes.get(index + 1) == Some(&b'$') {
+                        double_dollars.push(index);
+                    } else if index == 0 || bytes[index - 1] != b'$' {
+                        dollars.push(index);
+                    }
+                }
                 b'\\' if !escaped[index] => match bytes.get(index + 1) {
                     Some(b')') => parens.push(index),
                     Some(b']') => brackets.push(index),
@@ -428,6 +454,8 @@ impl MathIndex {
             .collect();
         Self {
             escaped,
+            dollars,
+            double_dollars,
             parens,
             brackets,
             square_ends,
@@ -957,6 +985,20 @@ mod tests {
         assert_eq!(result.math.len(), 10, "{:?}", result.math);
         assert!(result.html.contains("<li>"));
         assert!(result.html.contains("<pre>"));
+    }
+
+    #[test]
+    fn padded_inline_dollars_are_recognized_outside_code() {
+        let source = "中文 $ x^2 $ 和 $ \\frac{1}{2} $。 `$ z $` 以及 \\$escaped\\$.";
+        let result = render_markdown(source);
+        assert_eq!(result.math.len(), 2, "{:?}", result.math);
+        assert_eq!(result.math[0].text.trim(), "x^2");
+        assert_eq!(result.math[1].text.trim(), "\\frac{1}{2}");
+        assert!(
+            result.html.contains("<code>$ z $</code>"),
+            "{}",
+            result.html
+        );
     }
 
     #[test]

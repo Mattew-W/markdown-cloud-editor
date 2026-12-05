@@ -38,3 +38,9 @@ test('bundled Rust WASM removes blockquote prefixes from multiline math', () => 
     assert.equal(result.math[0].text.trim(), 'x^2');
   }
 });
+
+test('bundled Rust WASM renders space-padded formulas and preserves code', () => {
+  const result = JSON.parse(render_markdown('$ x^2 $ and $ \\frac{1}{2} $ and `$ z $`'));
+  assert.deepEqual(result.math.map((item) => item.text.trim()), ['x^2', '\\frac{1}{2}']);
+  assert.match(result.html, /<code>\$ z \$<\/code>/);
+});
