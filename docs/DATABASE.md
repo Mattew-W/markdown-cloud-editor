@@ -104,6 +104,7 @@ DB 的 CHECK 只是兜底，不要因为它存在就以为应用层可以省略�
 | 文件 | 用途 |
 |---|---|
 | `0001_init.sql` | 建表、约束、索引 |
+| `0002_document_history.sql` | 为现有文档建立快照，安装版本历史触发器和恢复操作表 |
 | `checks/fixtures.sql` | 断言式验证的固定夹具（3 用户 + 6 文档） |
 | `checks/verify_constraints.sql` | 断言式约束验证（11 个用例，带 SQLSTATE 断言） |
 | `checks/run_checks.sql` | 验证入口：夹具与检查同事务，结束回滚、零残留 |

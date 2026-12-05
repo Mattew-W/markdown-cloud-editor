@@ -71,6 +71,44 @@ async fn json_checks_require_auth_and_bound_input_without_database_access() {
     assert_eq!(body["results"][1]["fix_offset"], 7);
     assert_eq!(body["results"][2]["valid"], true);
 
+    let source = "前😀\r\n```json\r\n{\"😀\":1,}\r\n```\r\n\r\n$x^2$";
+    let request = test::TestRequest::post()
+        .uri("/api/v1/checks/document")
+        .set_json(json!({"content": source}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, request).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let request = test::TestRequest::post()
+        .uri("/api/v1/checks/document")
+        .insert_header((header::AUTHORIZATION, format!("Bearer {token}")))
+        .set_json(json!({"content": source}))
+        .to_request();
+    let response = test::call_service(&app, request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: serde_json::Value = test::read_body_json(response).await;
+    assert_eq!(body["checked_json"], 1);
+    assert_eq!(body["checked_math"], 1);
+    assert_eq!(body["diagnostics"][0]["rule"], "json.syntax");
+    assert_eq!(body["diagnostics"][0]["line"], 3);
+    assert_eq!(body["diagnostics"][0]["fix"]["expected"], ",");
+    let comma = source.find(",}").unwrap();
+    assert_eq!(
+        body["diagnostics"][0]["fix"]["start"],
+        source[..comma].encode_utf16().count()
+    );
+
+    let request = test::TestRequest::post()
+        .uri("/api/v1/checks/document")
+        .insert_header((header::AUTHORIZATION, format!("Bearer {token}")))
+        .set_json(json!({"content": "中".repeat(90_000)}))
+        .to_request();
+    assert_eq!(
+        test::call_service(&app, request).await.status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+
     for (blocks, expected) in [
         (vec![String::new(); 1001], StatusCode::BAD_REQUEST),
         (vec!["中".repeat(90_000)], StatusCode::PAYLOAD_TOO_LARGE),

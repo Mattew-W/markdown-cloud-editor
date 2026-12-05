@@ -35,11 +35,16 @@ For example:
 
 ## Apply the schema
 
-From the repository root:
+For a new, empty database, run both migrations in order from the repository root:
 
     psql -h localhost -U markdown_editor -d markdown_editor -v ON_ERROR_STOP=1 -f migrations/0001_init.sql
+    psql -h localhost -U markdown_editor -d markdown_editor -v ON_ERROR_STOP=1 -f migrations/0002_document_history.sql
 
-Enter the local database password at the prompt. The migration uses the project's numbered naming convention. Apply it before starting the server: startup and `/health` check that the required tables and columns are readable, but do not apply migrations automatically.
+Enter the local database password at each prompt. The server does not apply migrations automatically. `/health` checks the original business tables and does not confirm that history is available.
+
+For an existing database that already has `0001`, back it up and verify that the backup can be restored before applying `0002` once. For example, use `pg_dump -Fc` with the database connection parameters and keep the resulting backup in a secure location. Apply only migrations that have not already been applied. The project does not maintain a migration ledger, so record the applied version in your deployment procedure.
+
+Migration `0002` takes a lock while it creates a snapshot of each existing document and installs the history trigger. Writes wait until the transaction completes. Earlier versions that were not stored before the migration cannot be reconstructed. After migration, the trigger also captures versioned writes from older server instances. On an unmigrated database the existing document APIs remain available, while history endpoints return HTTP 503 until `0002` is applied. Deleting a document also deletes its history.
 
 ## Run database-backed tests
 

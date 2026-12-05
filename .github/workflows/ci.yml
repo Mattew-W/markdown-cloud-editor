@@ -1,10 +1,10 @@
 # Rust CI
 #
 # 规范 §11 规定的四条必检命令，全部真实执行：
-#   cargo fmt --check
-#   cargo clippy --locked --all-targets -- -D warnings
+#   cargo fmt --all --check
+#   cargo clippy --locked --workspace --all-targets -- -D warnings
 #   cargo test --locked
-#   cargo doc --locked --no-deps
+#   cargo doc --locked --workspace --no-deps
 #
 # 关键约束（均为规范硬性要求，勿简化）：
 #   · --locked 要求仓库内已有 Cargo.lock。应用 crate 的 lock 文件必须入库，
@@ -105,6 +105,8 @@ jobs:
         run: |
           psql -h localhost -U postgres -d mce_test -v ON_ERROR_STOP=1 \
             -f migrations/0001_init.sql
+          psql -h localhost -U postgres -d mce_test -v ON_ERROR_STOP=1 \
+            -f migrations/0002_document_history.sql
 
       # 迁移落地后核对：表与索引是否真的建出来了。
       # 缺 Cargo.toml、测试服务不可用或必需脚本未配置必须明确失败，
@@ -315,18 +317,18 @@ jobs:
             -Entry negative_control/run_w5_negative_control.sql -ExpectFailure
 
       # ---------- 必检 1/4：格式 ----------
-      - name: cargo fmt --check
-        run: cargo fmt --check
+      - name: cargo fmt --all --check
+        run: cargo fmt --all --check
 
       # ---------- 必检 2/4：静态检查（警告视为错误） ----------
       - name: cargo clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
       # ---------- 必检 3/4：测试 ----------
       # 不加 --all-targets 时 cargo test 默认只跑 bin target，
       # 库内单测会被静默跳过（退出码仍为 0）。此处显式覆盖全部目标。
       - name: cargo test
-        run: cargo test --locked --all-targets
+        run: cargo test --locked --workspace --all-targets
 
       # 数据库集成测试默认 #[ignore]（无本地库时跳过）。
       # CI 有 postgres 服务容器，故此处**必定真实执行**——
@@ -340,16 +342,26 @@ jobs:
         run: psql -h localhost -U postgres -d mce_test -v ON_ERROR_STOP=1 -f migrations/cleanup_test_schemas.sql
 
       - name: cargo test（真实数据库）
-        run: cargo test --locked --all-targets -- --ignored
+        run: cargo test --locked --workspace --all-targets -- --ignored
 
       - name: 清理本次产生的测试 schema
         env:
           PGPASSWORD: ci_test_password
         run: psql -h localhost -U postgres -d mce_test -v ON_ERROR_STOP=1 -f migrations/cleanup_test_schemas.sql
 
+      - name: 编译并验证 WebAssembly 绑定
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.129 --locked
+          cargo build --locked --release --target wasm32-unknown-unknown -p document-wasm
+          wasm-bindgen --target web --no-typescript --out-name document_wasm --out-dir /tmp/document-wasm-bindings target/wasm32-unknown-unknown/release/document_wasm.wasm
+          test -s /tmp/document-wasm-bindings/document_wasm.js
+          test -s /tmp/document-wasm-bindings/document_wasm_bg.wasm
+          cmp /tmp/document-wasm-bindings/document_wasm.js frontend/vendor/document-wasm/document_wasm.js
+
       # ---------- 必检 4/4：文档 ----------
       - name: cargo doc
-        run: cargo doc --locked --no-deps
+        run: cargo doc --locked --workspace --no-deps
         env:
           RUSTDOCFLAGS: -D warnings
 

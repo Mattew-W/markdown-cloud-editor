@@ -113,13 +113,29 @@ export function createEditor({
 
   let inputHandlers = [];
   let destroyed = false;
+  let previewRevision = 0;
 
   function renderPreview() {
     const content = contentInput.value;
+    const revision = ++previewRevision;
     if (mdParser && htmlSanitizer) {
-      // 阶段2 起：真实 marked → 真实 DOMPurify → innerHTML
-      const html = htmlSanitizer(mdParser(content));
-      previewElement.innerHTML = html;
+      const apply = (html) => {
+        if (!destroyed && revision === previewRevision && content === contentInput.value) {
+          previewElement.innerHTML = htmlSanitizer(html);
+        }
+      };
+      try {
+        const result = mdParser(content);
+        if (result && typeof result.then === 'function') {
+          result.then(apply).catch(() => {
+            if (!destroyed && revision === previewRevision) previewElement.textContent = content;
+          });
+        } else {
+          apply(result);
+        }
+      } catch {
+        previewElement.textContent = content;
+      }
     } else {
       // 阶段1：渲染库接入前，预览区显示正文原文，不把用户内容当 HTML 执行
       previewElement.textContent = content;
@@ -186,6 +202,7 @@ export function createEditor({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      previewRevision += 1;
       titleInput.removeEventListener("input", handleTitleInput);
       contentInput.removeEventListener("input", handleContentInput);
       inputHandlers = [];

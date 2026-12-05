@@ -1,3 +1,7 @@
+[workspace]
+members = ["crates/document-core", "crates/document-wasm"]
+resolver = "3"
+
 [package]
 name = "markdown-cloud-editor"
 version = "0.1.0"
@@ -16,6 +20,8 @@ name = "markdown-cloud-editor"
 path = "src/main.rs"
 
 [dependencies]
+document-core = { path = "crates/document-core" }
+similar = "2.7"
 # HTTP 服务
 actix-web = "4.11"
 actix-files = "0.6.10"

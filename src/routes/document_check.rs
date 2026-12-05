@@ -12,6 +12,13 @@ pub struct JsonCheckRequest {
     pub blocks: Vec<String>,
 }
 
+/// Full document checking request.
+#[derive(Deserialize)]
+pub struct DocumentCheckRequest {
+    /// Markdown document to inspect without storing it.
+    pub content: String,
+}
+
 /// 检查 JSON 代码块，仅返回检查结果。
 ///
 /// # Errors
@@ -22,4 +29,22 @@ pub async fn check_json(
 ) -> Result<HttpResponse, AppError> {
     let results = document_check::check_json_blocks(&body.blocks)?;
     Ok(HttpResponse::Ok().json(serde_json::json!({ "results": results })))
+}
+
+/// Check recognized JSON code blocks and formula structure.
+///
+/// # Errors
+/// Credentials must be valid and the document must respect the content limit.
+pub async fn check_document(
+    _user: AuthenticatedUser,
+    body: web::Json<DocumentCheckRequest>,
+) -> Result<HttpResponse, AppError> {
+    if body.content.len() > crate::config::MAX_CONTENT_BYTES {
+        return Err(AppError::PayloadTooLarge);
+    }
+    let content = body.into_inner().content;
+    let report = web::block(move || document_core::analyze_document(&content))
+        .await
+        .map_err(AppError::internal)?;
+    Ok(HttpResponse::Ok().json(report))
 }

@@ -11,6 +11,7 @@ use actix_web::{ResponseError, web};
 
 pub mod auth;
 pub mod document_check;
+pub mod document_history;
 pub mod documents;
 pub mod health;
 pub mod static_files;
@@ -65,6 +66,10 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                     .route("/login", web::post().to(auth::login)),
             )
             .route("/checks/json", web::post().to(document_check::check_json))
+            .route(
+                "/checks/document",
+                web::post().to(document_check::check_document),
+            )
             // 文档路由。`{id}` 为 UUID，非法 UUID 由 actix 的 Path 提取器
             // 拒绝；本项目的 404 兜底会把它转成结构化错误体。
             .service(
@@ -80,6 +85,19 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
                     }))
                     .route("", web::get().to(documents::list_documents))
                     .route("", web::post().to(documents::create_document))
+                    .route("/{id}/history", web::get().to(document_history::list))
+                    .route(
+                        "/{id}/history/{version}",
+                        web::get().to(document_history::get),
+                    )
+                    .route(
+                        "/{id}/history/{version}/diff",
+                        web::get().to(document_history::diff),
+                    )
+                    .route(
+                        "/{id}/history/{version}/restore",
+                        web::post().to(document_history::restore),
+                    )
                     .route("/{id}", web::get().to(documents::get_document))
                     .route("/{id}", web::put().to(documents::update_document))
                     .route("/{id}", web::delete().to(documents::delete_document)),

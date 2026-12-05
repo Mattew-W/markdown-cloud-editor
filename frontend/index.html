@@ -33,6 +33,7 @@
         <div class="actions" aria-label="文档操作">
           <button id="btnSaveNow" class="button primary" type="button" title="保存（Ctrl+S / ⌘S）" disabled>保存</button>
           <button id="btnCheckDocument" class="button" type="button" disabled>检查文档</button>
+          <button id="btnHistory" class="button" type="button" disabled>版本历史</button>
           <button id="btnDownloadMarkdown" class="button" type="button" disabled>下载 Markdown</button>
           <button id="btnDeleteDoc" class="button danger" type="button" disabled>删除</button>
         </div>
@@ -50,10 +51,18 @@
       </div>
       <section id="checkPanel" class="check-panel hidden" aria-labelledby="checkHeading">
         <div class="check-heading"><h2 id="checkHeading">代码与公式检查</h2><button id="btnCloseCheck" class="button" type="button">关闭</button></div>
-        <p>在线时 JSON 代码块会发送到当前服务器检查，公式在本地检查。结果仅反映语法和支持范围。</p>
+        <p>检查 JSON 语法和公式，结果包含公式结构与排版支持情况。</p>
         <p id="checkSummary" aria-live="polite"></p>
         <ol id="checkResults" class="check-results"></ol>
         <button id="btnUndoCheck" class="button hidden" type="button">撤销检查修改</button>
+      </section>
+      <section id="historyPanel" class="history-panel hidden" aria-labelledby="historyHeading">
+        <div class="check-heading"><h2 id="historyHeading">版本历史</h2><button id="btnCloseHistory" class="button" type="button">关闭</button></div>
+        <p id="historyStatus" aria-live="polite"></p>
+        <ol id="historyVersions" class="history-versions"></ol>
+        <div class="actions"><button id="btnHistoryPrevious" class="button" type="button">上一页</button><button id="btnHistoryNext" class="button" type="button">下一页</button></div>
+        <pre id="historyDiff" class="history-diff" aria-label="版本差异"></pre>
+        <button id="btnRestoreVersion" class="button primary" type="button" disabled>恢复选中版本</button>
       </section>
       <div class="pages">
         <section class="pane writing" aria-labelledby="writeHeading">
