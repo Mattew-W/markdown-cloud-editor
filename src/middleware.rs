@@ -6,6 +6,8 @@
 //!
 //! 对应项目规范 §06：错误结构必须包含 `error.request_id`。
 
+use std::rc::Rc;
+
 use actix_web::body::MessageBody;
 use actix_web::dev::{ServiceRequest, ServiceResponse};
 use actix_web::{Error, HttpMessage};
@@ -155,14 +157,15 @@ where
 
     fn new_transform(&self, service: S) -> Self::Future {
         std::future::ready(Ok(RequestIdService {
-            service: std::sync::Arc::new(service),
+            service: Rc::new(service),
         }))
     }
 }
 
 /// `RequestIdLayer` 的内部服务。
 pub struct RequestIdService<S> {
-    service: std::sync::Arc<S>,
+    // Actix 为每个 worker 创建自己的服务，只有该 worker 的请求共享它。
+    service: Rc<S>,
 }
 
 impl<S, B> actix_web::dev::Service<ServiceRequest> for RequestIdService<S>
@@ -180,7 +183,7 @@ where
     actix_web::dev::forward_ready!(service);
 
     fn call(&self, req: ServiceRequest) -> Self::Future {
-        let service = std::sync::Arc::clone(&self.service);
+        let service = Rc::clone(&self.service);
 
         // 沿用上游代理传入的合法 X-Request-Id，否则新生成，保证全链路一致。
         let incoming = req
